@@ -113,4 +113,58 @@ class KeySymbolConfigCodecTest {
         mapped.onLongPressSelect!!.invoke("「")
         assertEquals(listOf("extra:「"), events)
     }
+
+    @Test fun longPressModeIncludesDownAndHorizontalSymbols() {
+        val base = KeyGestureActions(
+            text = "y", onTap = {}, onPress = {}, onRelease = {}, onPreview = {},
+            upText = "]", downText = "ÿ",
+            onUp = {}, onDown = {}, onLongPressSelect = {},
+        )
+        val mapped = base.withSymbolInput(
+            mode = SymbolInputMode.LONG_PRESS,
+            symbol = "]",
+            downSymbol = "ÿ",
+            leftSymbol = "«",
+            rightSymbol = "»",
+            extraSymbols = listOf("ý"),
+        )
+        assertEquals(listOf("]", "ÿ", "«", "»", "ý"), mapped.longPressItems)
+    }
+
+    @Test fun parsesCyNoneAndFormatsFourWaySlots() {
+        val raw = """a;b;\cyNone;c;d;eve"""
+        val parsed = KeySymbolConfigCodec.parseValue(raw)
+        assertEquals(listOf("a", "b", "", "c", "d", "eve"), parsed)
+        val slots = KeySymbolConfigCodec.toSlots4(raw)
+        assertEquals("a", slots.up)
+        assertEquals("b", slots.down)
+        assertEquals("", slots.left)
+        assertEquals("c", slots.right)
+        assertEquals(listOf("d", "eve"), slots.extras)
+
+        val formatted = KeySymbolConfigCodec.formatValue4(
+            KeySymbolConfigCodec.fromSlots4(up = "a", down = "b", left = "", right = "c", extras = listOf("d", "eve")),
+        )
+        assertEquals("""a;b;\cyNone;c;d;eve""", formatted)
+        assertEquals(slots, KeySymbolConfigCodec.toSlots4(formatted))
+
+        val clearActions = KeySymbolConfigCodec.parseValue("""\cyClear;\cyClearAll;\cyUndoClear""")
+        assertEquals("clear_composition", KeySymbolConfigCodec.actionIdOf(clearActions[0]))
+        assertEquals("clear_all", KeySymbolConfigCodec.actionIdOf(clearActions[1]))
+        assertEquals("undo_clear", KeySymbolConfigCodec.actionIdOf(clearActions[2]))
+    }
+
+    @Test fun userPresetCrudRoundTrip() {
+        val preset = CustomKeySymbols.UserPreset(
+            id = "test_preset_1",
+            name = "我的测试方案",
+            boardTag = "zh",
+            code = "a = @;#;\\cyNone;$;á",
+        )
+        CustomKeySymbols.saveUserPreset(app, preset)
+        val loaded = CustomKeySymbols.loadUserPresets(app, "zh")
+        assertTrue(loaded.any { it.id == preset.id && it.name == preset.name && it.code == preset.code })
+        CustomKeySymbols.deleteUserPreset(app, preset.id)
+        assertTrue(CustomKeySymbols.loadUserPresets(app, "zh").none { it.id == preset.id })
+    }
 }

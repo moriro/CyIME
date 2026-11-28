@@ -30,13 +30,6 @@ internal fun KeyboardPanelSettingsContent(panel: KeyboardPanelLaunch.Panel, onBa
                 checked = rememberFloatingGeometryLocked(),
                 onCheckedChange = { SettingsPreferences.setFloatingGeometryLocked(context, it) })
         }
-        if (panel == KeyboardPanelLaunch.Panel.ARRANGE) {
-            val context = LocalContext.current
-            SettingsToggleItem(Icons.TwoTone.Edit, "在菜单里直接编辑",
-                "在展开的菜单里直接调整按钮顺序和显示",
-                checked = rememberInlineQuickActionEditing(),
-                onCheckedChange = { SettingsPreferences.setInlineQuickActionEditing(context, it) })
-        }
         Text(
             when (panel) {
                 KeyboardPanelLaunch.Panel.RESIZE -> "点「调整尺寸」后拖动边框，调好点「确认」。"

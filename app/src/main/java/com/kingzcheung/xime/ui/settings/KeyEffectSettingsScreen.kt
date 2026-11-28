@@ -31,6 +31,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.kingzcheung.xime.ui.keyboard.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
@@ -348,8 +350,205 @@ fun KeyEffectSettingsContent(
                     viewModel::setKeyGlowEnabled, viewModel::setKeyAnimationEnabled,
                     uiState.gapLight, viewModel::setGapLightEnabled, viewModel::setGapLight)
             }
+            item {
+                KeySensitivityAndTimingSection()
+            }
         }
     }
+}
+
+/**
+ * 声音、振动、灵敏度与触发时长统一收归「按键效果」。
+ */
+@Composable
+private fun KeySensitivityAndTimingSection() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val saved = rememberKeyboardInputPreferences()
+    var settings by remember(saved) { mutableStateOf(saved) }
+    var candidatePullDp by remember {
+        mutableStateOf(com.kingzcheung.xime.settings.SettingsPreferences.candidatePullThresholdDp(context))
+    }
+
+    SettingsSection(title = "灵敏度与时长", content = {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                Modifier.settingsSearchAnchor("移动光标时振动", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("移动光标时振动", style = MaterialTheme.typography.titleSmall)
+                    Text("光标每移一字振动一下", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = settings.cursorStepHaptic, onCheckedChange = {
+                    settings = settings.copy(cursorStepHaptic = it); settings.save(context)
+                })
+            }
+            HorizontalDivider()
+            Row(
+                Modifier.settingsSearchAnchor("移动光标时播放按键音", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("移动光标时播放按键音", style = MaterialTheme.typography.titleSmall)
+                    Text("光标每移一字响一下", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = settings.cursorStepSound, onCheckedChange = {
+                    settings = settings.copy(cursorStepSound = it); settings.save(context)
+                })
+            }
+            HorizontalDivider()
+            Column(Modifier.settingsSearchAnchor("长按触发时间", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("长按触发时间：${symbolLongPressLabel(settings.symbolLongPressSeconds)} 秒", style = MaterialTheme.typography.titleSmall)
+                Text("所有键盘共用", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Slider(
+                    value = settings.symbolLongPressSeconds,
+                    onValueChange = { settings = settings.copy(symbolLongPressSeconds = normalizeSymbolLongPressSeconds(it)) },
+                    onValueChangeFinished = { settings.save(context) },
+                    valueRange = 0.1f..1f,
+                    steps = 17,
+                )
+            }
+            HorizontalDivider()
+            Column(Modifier.settingsSearchAnchor("上下滑输入符号的距离", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("拂动输入符号的距离：${settings.symbolSwipeDp.toInt()} dp", style = MaterialTheme.typography.titleSmall)
+                Text("越大越不容易误触", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Slider(
+                    value = settings.symbolSwipeDp,
+                    onValueChange = { settings = settings.copy(symbolSwipeDp = normalizeSymbolSwipeDistance(it)) },
+                    onValueChangeFinished = { settings.save(context) },
+                    valueRange = 30f..90f,
+                    steps = 14,
+                )
+            }
+            HorizontalDivider()
+            Column(Modifier.settingsSearchAnchor("滑动触发距离", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("十字 / 多向拂动触发距离：${settings.fourteenLetterSwipeDp.toInt()} dp", style = MaterialTheme.typography.titleSmall)
+                Text("14 键、九键拂动、日语假名与十字拂动共用，越大越不易误触", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Slider(
+                    value = settings.fourteenLetterSwipeDp,
+                    onValueChange = { settings = settings.copy(fourteenLetterSwipeDp = normalizeLetterSwipeDistance(it)) },
+                    onValueChangeFinished = { settings.save(context) },
+                    valueRange = 12f..72f,
+                    steps = 29,
+                )
+            }
+            HorizontalDivider()
+            Column(Modifier.settingsSearchAnchor("长按删除速度", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("长按删除速度：${settings.deleteRepeatSpeed.label}", style = MaterialTheme.typography.titleSmall)
+                Text("按住删除键时连续删除的快慢", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Slider(
+                    value = settings.deleteRepeatSpeed.ordinal.toFloat(),
+                    onValueChange = {
+                        settings = settings.copy(
+                            deleteRepeatSpeed = com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.fromIndex(kotlin.math.round(it).toInt()),
+                        )
+                    },
+                    onValueChangeFinished = { settings.save(context) },
+                    valueRange = 0f..com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.entries.lastIndex.toFloat(),
+                    steps = com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.entries.size - 2,
+                )
+            }
+            HorizontalDivider()
+            Column(Modifier.settingsSearchAnchor("清空滑动距离", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val percent = normalizeClearSwipePercent(settings.clearSwipePercent).toInt()
+                Text("清空滑动距离：${if (percent == 100) "标准" else "$percent%"}", style = MaterialTheme.typography.titleSmall)
+                Text("删除键滑动清空要滑多远", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Slider(
+                    value = percent.toFloat(),
+                    onValueChange = { settings = settings.copy(clearSwipePercent = normalizeClearSwipePercent(it)) },
+                    onValueChangeFinished = { settings.save(context) },
+                    valueRange = 70f..120f,
+                    steps = 4,
+                )
+            }
+            HorizontalDivider()
+            Column(Modifier.settingsSearchAnchor("长按空格多久开始", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("长按空格触发时长：${"%.1f".format(settings.cursorHoldSeconds)} 秒", style = MaterialTheme.typography.titleSmall)
+                Slider(
+                    value = settings.cursorHoldSeconds,
+                    onValueChange = { settings = settings.copy(cursorHoldSeconds = normalizeCursorHoldSeconds(it)) },
+                    onValueChangeFinished = { settings.save(context) },
+                    valueRange = 0.1f..1f,
+                    steps = 8,
+                )
+            }
+            HorizontalDivider()
+            Column(Modifier.settingsSearchAnchor("从中间滑到边缘走几行", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("从中间滑到边缘走：${"%.2f".format(settings.cursorSwipeLines).trimEnd('0').trimEnd('.')} 行", style = MaterialTheme.typography.titleSmall)
+                Text("按输入框宽度算", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Slider(
+                    value = settings.cursorSwipeLines,
+                    onValueChange = { settings = settings.copy(cursorSwipeLines = normalizeCursorSwipeLines(it)) },
+                    onValueChangeFinished = { settings.save(context) },
+                    valueRange = 0.5f..3f,
+                    steps = 9,
+                )
+            }
+            HorizontalDivider()
+            Column(Modifier.settingsSearchAnchor("光标每移动一字所需距离", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("光标移动一字的距离：${settings.cursorStepDp.toInt()} 档(约 ${"%.1f".format(cursorDistanceMillimeters(settings.cursorStepDp))} 毫米)", style = MaterialTheme.typography.titleSmall)
+                Text("越小越灵敏", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Slider(
+                    value = settings.cursorStepDp,
+                    onValueChange = { settings = settings.copy(cursorStepDp = it) },
+                    onValueChangeFinished = { settings.save(context) },
+                    valueRange = 6f..24f,
+                    steps = 17,
+                )
+            }
+            HorizontalDivider()
+            Column(Modifier.settingsSearchAnchor("长按语言键弹出列表", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("长按语言键时长：${"%.2f".format(settings.languageMenuHoldSeconds)} 秒", style = MaterialTheme.typography.titleSmall)
+                Slider(
+                    value = settings.languageMenuHoldSeconds,
+                    onValueChange = { settings = settings.copy(languageMenuHoldSeconds = normalizeLanguageMenuHoldSeconds(it)) },
+                    onValueChangeFinished = { settings.save(context) },
+                    valueRange = 0.05f..1f,
+                    steps = 18,
+                )
+            }
+            HorizontalDivider()
+            Column(Modifier.settingsSearchAnchor("符号键变 Ctrl 的时长", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("符号键变 Ctrl 的时长：${"%.1f".format(settings.symbolKeyHoldSeconds)} 秒", style = MaterialTheme.typography.titleSmall)
+                Text("按住 !@# 超过这个时间变成 Ctrl", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Slider(
+                    value = settings.symbolKeyHoldSeconds,
+                    onValueChange = { settings = settings.copy(symbolKeyHoldSeconds = normalizeSymbolKeyHoldSeconds(it)) },
+                    onValueChangeFinished = { settings.save(context) },
+                    valueRange = 0.1f..2f,
+                    steps = 18,
+                )
+            }
+            HorizontalDivider()
+            Column(Modifier.settingsSearchAnchor("拖到候选选词的距离", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("拖到候选选词的距离：键盘的 ${settings.candidateDragPercent.toInt()}%", style = MaterialTheme.typography.titleSmall)
+                Slider(
+                    value = settings.candidateDragPercent,
+                    enabled = !settings.t9MergeZeroIntoEnter,
+                    valueRange = 20f..80f,
+                    steps = 5,
+                    onValueChange = { settings = settings.copy(candidateDragPercent = normalizeCandidateDragPercent(it)) },
+                    onValueChangeFinished = { settings.save(context) },
+                )
+            }
+            HorizontalDivider()
+            Column(Modifier.settingsSearchAnchor("左右滑展开距离", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("候选栏左右滑展开距离：${candidatePullDp.toInt()} dp", style = MaterialTheme.typography.titleSmall)
+                Text("越小越灵敏，默认 28 dp", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Slider(
+                    value = candidatePullDp,
+                    onValueChange = {
+                        candidatePullDp = com.kingzcheung.xime.settings.SettingsPreferences.normalizeCandidatePullThresholdDp(it)
+                    },
+                    onValueChangeFinished = {
+                        com.kingzcheung.xime.settings.SettingsPreferences.setCandidatePullThresholdDp(context, candidatePullDp)
+                    },
+                    valueRange = 16f..64f,
+                    steps = 11,
+                )
+            }
+        }
+    })
 }
 
 @Composable

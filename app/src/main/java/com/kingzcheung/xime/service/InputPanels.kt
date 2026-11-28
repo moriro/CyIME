@@ -39,6 +39,7 @@ internal object QuickSendTransitions {
  */
 internal fun XimeInputMethodService.openQuickSend(itemId: Long? = null, text: String = "", code: String = "", ocr: Boolean = false) {
     closeClipboardSearch(openBoard = false)
+    closeEmojiSearch(openSymbols = false)
     closeToolPanel()
     keyboardViewModel.closeOverlay()
     uiState.value = QuickSendTransitions.open(uiState.value, itemId, text, code, ocr)

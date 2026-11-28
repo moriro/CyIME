@@ -70,6 +70,14 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean(KEY_PAIRED_SYMBOLS, enabled).apply()
     }
 
+    /** 数字后输入「。」「，」「、」先上半角 . ,，后续非数字再改回全角；默认开，关掉时原样上屏且按一次退格仍可转半角。 */
+    const val KEY_DIGIT_SMART_PUNCTUATION = "digit_smart_punctuation"
+    fun isDigitSmartPunctuationEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_DIGIT_SMART_PUNCTUATION, true)
+    fun setDigitSmartPunctuationEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_DIGIT_SMART_PUNCTUATION, enabled).apply()
+    }
+
     /**
      * 选完符号自动返回：在符号页点一个符号后回到打字键盘；默认关 = 留在符号页接着点（原来的样子）。
      * 只管符号页的符号格子；删除、分类、数字键照旧（群友 11-24：选完要点「中文」才回去）。
@@ -95,14 +103,6 @@ object SettingsPreferences {
         getPrefs(context).getBoolean(KEY_SYMBOL_AUTO_EXPAND, false)
     fun setSymbolAutoExpandEnabled(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_SYMBOL_AUTO_EXPAND, enabled).apply()
-    }
-
-    /** 主题外观：不显示按键边框（默认关，显示完整键帽）。 */
-    const val KEY_HIDE_KEY_BORDERS = "hide_key_borders"
-    fun isHideKeyBorders(context: Context): Boolean =
-        getPrefs(context).getBoolean(KEY_HIDE_KEY_BORDERS, false)
-    fun setHideKeyBorders(context: Context, hidden: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_HIDE_KEY_BORDERS, hidden).apply()
     }
 
     /**
@@ -278,10 +278,10 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean(KEY_NUMBER_ROW, enabled).apply()
     }
 
-    /** 「数字行和字母一样高」（#444，默认关）：数字行和字母行一样高，键盘总高不变，每排一样分。 */
+    /** 「数字行和字母一样高」（#444，默认开）：数字行和字母行一样高，键盘总高不变，每排一样分。 */
     const val KEY_NUMBER_ROW_FULL_HEIGHT = "number_row_full_height"
 
-    fun isNumberRowFullHeight(context: Context): Boolean = getPrefs(context).getBoolean(KEY_NUMBER_ROW_FULL_HEIGHT, false)
+    fun isNumberRowFullHeight(context: Context): Boolean = getPrefs(context).getBoolean(KEY_NUMBER_ROW_FULL_HEIGHT, true)
 
     fun setNumberRowFullHeight(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_NUMBER_ROW_FULL_HEIGHT, enabled).apply()
@@ -559,6 +559,11 @@ object SettingsPreferences {
     const val KEY_CANDIDATE_PRESS_HIGHLIGHT = "candidate_press_highlight"
     /** 候选滑到头回弹展开（11-21 他：默认关，关着时候选栏和 1.15.101 完全一样）。 */
     const val KEY_CANDIDATE_SWIPE_EXPAND = "candidate_swipe_expand"
+    /** 左右滑展开候选的拉出距离门槛（dp），默认 28dp，范围 16–64dp，步进 4dp。 */
+    const val KEY_CANDIDATE_PULL_THRESHOLD_DP = "candidate_pull_threshold_dp"
+    const val DEFAULT_CANDIDATE_PULL_THRESHOLD_DP = 28f
+    const val MIN_CANDIDATE_PULL_THRESHOLD_DP = 16f
+    const val MAX_CANDIDATE_PULL_THRESHOLD_DP = 64f
     /** 首选上拖选改局部（默认开，见 [isSentenceDragEdit]）。 */
     const val KEY_SENTENCE_DRAG_EDIT = "sentence_drag_edit"
     /** 开了「候选滑到头回弹展开」时，取消／关联想键放右边画成「×」（11-22 他：和收起键盘同一个位置）；默认左边。 */
@@ -741,6 +746,17 @@ object SettingsPreferences {
 
     fun setCandidateSwipeExpand(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_CANDIDATE_SWIPE_EXPAND, enabled).apply()
+    }
+
+    fun normalizeCandidatePullThresholdDp(value: Float): Float =
+        if (!value.isFinite()) DEFAULT_CANDIDATE_PULL_THRESHOLD_DP
+        else kotlin.math.round(value.coerceIn(MIN_CANDIDATE_PULL_THRESHOLD_DP, MAX_CANDIDATE_PULL_THRESHOLD_DP) / 4f) * 4f
+
+    fun candidatePullThresholdDp(context: Context): Float =
+        normalizeCandidatePullThresholdDp(getPrefs(context).getFloat(KEY_CANDIDATE_PULL_THRESHOLD_DP, DEFAULT_CANDIDATE_PULL_THRESHOLD_DP))
+
+    fun setCandidatePullThresholdDp(context: Context, dp: Float) {
+        getPrefs(context).edit().putFloat(KEY_CANDIDATE_PULL_THRESHOLD_DP, normalizeCandidatePullThresholdDp(dp)).apply()
     }
 
     /**
@@ -1716,11 +1732,11 @@ object SettingsPreferences {
     // ── 悬浮键盘设置 ──
 
     private const val KEY_FLOATING_MODE = "floating_mode"
-    /** 展开菜单里直接编辑快捷入口（PR #232）；默认关，关着时菜单和以前一样，排列在「排列」面板里改。 */
+    /** 展开菜单里直接编辑快捷入口：固定开启。 */
     internal const val KEY_INLINE_QUICK_ACTION_EDITING = "inline_quick_action_editing"
-    fun inlineQuickActionEditing(context: Context): Boolean = getPrefs(context).getBoolean(KEY_INLINE_QUICK_ACTION_EDITING, false)
+    fun inlineQuickActionEditing(context: Context): Boolean = true
     fun setInlineQuickActionEditing(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_INLINE_QUICK_ACTION_EDITING, enabled).apply()
+        getPrefs(context).edit().putBoolean(KEY_INLINE_QUICK_ACTION_EDITING, true).apply()
     }
 
     internal const val KEY_FLOATING_GEOMETRY_LOCKED = "floating_geometry_locked"

@@ -980,6 +980,10 @@ object KeysConfigHelper {
     private var longPressSymbolsEn: Map<String, List<String>> = emptyMap()
     private var longPressSymbolsK14: Map<String, List<String>> = emptyMap()
     private var longPressSymbolsCustom: Map<String, Map<String, List<String>>> = emptyMap()
+    private var horizSymbolsZh: Map<String, String> = emptyMap()
+    private var horizSymbolsEn: Map<String, String> = emptyMap()
+    private var horizSymbolsK14: Map<String, String> = emptyMap()
+    private var horizSymbolsCustom: Map<String, Map<String, String>> = emptyMap()
     private var charKeySymbolsZh: Map<String, List<String>> = emptyMap()
     private var charKeySymbolsEn: Map<String, List<String>> = emptyMap()
 
@@ -1012,6 +1016,11 @@ object KeysConfigHelper {
             longPressSymbolsK14 = CustomKeySymbols.loadFourteenExtras(context)
             longPressSymbolsCustom = customLayouts.filter(CustomLayoutSymbols::editable)
                 .associate { it.id to CustomKeySymbols.loadCustomLayoutExtras(context, it) }
+            horizSymbolsZh = CustomKeySymbols.loadQwertyHorizontal(context, false)
+            horizSymbolsEn = CustomKeySymbols.loadQwertyHorizontal(context, true)
+            horizSymbolsK14 = CustomKeySymbols.loadFourteenHorizontal(context)
+            horizSymbolsCustom = customLayouts.filter(CustomLayoutSymbols::editable)
+                .associate { it.id to CustomKeySymbols.loadCustomLayoutHorizontal(context, it) }
             charKeySymbolsZh = CustomKeySymbols.loadCharKeys(context, false)
             charKeySymbolsEn = CustomKeySymbols.loadCharKeys(context, true)
             // 键盘手势（从原始 YAML 手动解析）
@@ -2024,6 +2033,39 @@ object KeysConfigHelper {
             else -> emptyList()
         }
     }
+
+    /** 字母键或合并键的自定义左拂 / 右拂符号或动作转义。 */
+    fun getCustomHorizontalSymbol(key: String, direction: String, isAsciiMode: Boolean): String? {
+        val normalized = KeySymbolConfigCodec.normalizeKey(key)
+        val profile = InputProfiles.current(_activeSchemaId, isAsciiMode)
+        val englishKeyboard = isAsciiMode || profile.language == InputLanguage.ENGLISH
+        val letters = LetterLanguage.of(profile.language)
+        val english = englishKeyboard || letters != null
+        val custom = letterLayout(_activeSchemaId, isAsciiMode)
+        val raw = when (profile.layout.kind) {
+            LayoutKind.ALPHABETIC -> {
+                val owner = custom?.positionLetter(normalized) ?: cornerCellOwner(normalized, letters, isAsciiMode) ?: normalized
+                (if (english) horizSymbolsEn else horizSymbolsZh)["$direction.$owner"]
+            }
+            LayoutKind.MERGED -> {
+                if (profile.language != InputLanguage.CHINESE) return null
+                val fourteen = profile.layout == InputLayout.MERGED14
+                val keys = if (fourteen) FourteenKeySymbols.keys
+                    else _zhRows.flatten().filter { cell -> cell.isNotEmpty() && cell.all { it in 'a'..'z' } }
+                val owner = MergedKeySymbols.ownerOf(keys, normalized)
+                if (fourteen) horizSymbolsK14["$direction.$owner"]
+                else custom?.let { horizSymbolsCustom[it.id]?.get("$direction.$owner") }
+            }
+            else -> null
+        }
+        return raw?.takeIf { it.isNotEmpty() }
+    }
+
+    fun getCustomLeftSymbol(key: String, isAsciiMode: Boolean): String? =
+        getCustomHorizontalSymbol(key, "left", isAsciiMode)
+
+    fun getCustomRightSymbol(key: String, isAsciiMode: Boolean): String? =
+        getCustomHorizontalSymbol(key, "right", isAsciiMode)
 
     /** 非字母字符键（数字行 0–9、逗号、句号等）的自定义滑动与长按配置。 */
     fun getCharKeySymbols(key: String, isAsciiMode: Boolean): List<String> {

@@ -509,8 +509,27 @@ fun KeyboardView(
             englishLetters = state.isAsciiMode,
             onLetterSwipeAction = { action ->
                 when {
+                    action == "none" -> Unit
                     action.startsWith("text:") -> callbacks.onCommitText?.invoke(action.removePrefix("text:"))
                     action == "clipboard" -> viewModel.showOverlay(OverlayRoute.Clipboard(0))
+                    action == "symbol" -> callbacks.onKeyPress("symbol", false)
+                    action == "number" -> callbacks.onKeyPress("number", false)
+                    action == "delete" -> callbacks.onKeyPress("delete", false)
+                    action == "clear_composition" -> callbacks.onKeyPress("clear_composition", false)
+                    action == "clear_all" -> callbacks.onKeyPress("clear_all", false)
+                    action == "undo_clear" -> callbacks.onKeyPress("undo_clear", false)
+                    action == "enter" -> callbacks.onKeyPress("enter", false)
+                    action == "space" -> callbacks.onKeyPress(" ", false)
+                    action == "syllable_split" -> callbacks.onKeyPress("'", false)
+                    action == "voice" -> callbacks.onVoiceStickyToggle?.invoke()
+                    action == "switch_ime" -> callbacks.onSwitchKeyboard?.invoke()
+                    action == "cursor_left" -> callbacks.onCursorMove?.invoke(-1)
+                    action == "cursor_right" -> callbacks.onCursorMove?.invoke(1)
+                    action == "newline" -> callbacks.onGestureAction?.invoke(
+                        com.kingzcheung.xime.keyboard.GestureAction.COMMAND,
+                        com.kingzcheung.xime.keyboard.CtrlShortcuts.SHIFT_ENTER_COMMAND,
+                    )
+                    action == "send" -> callbacks.onKeyPress("enter", false)
                     else -> callbacks.onToolbarEditingAction?.invoke(action)
                 }
             },
@@ -1414,6 +1433,78 @@ fun KeyboardView(
                     singleLine = true,
                     onTextChange = { clipboard.boardQuery.value = it },
                     inline = state.clipboardSearchInline,
+                )
+            }
+
+            if (state.emojiSearchVisible) {
+                var emojiQuery by remember { mutableStateOf("") }
+                val effectiveQuery = buildString {
+                    append(emojiQuery)
+                    val composing = candidateState.value.shownPreedit(state.inputProfile).ifBlank { candidateState.value.inputText }
+                    if (composing.isNotBlank()) {
+                        if (isNotEmpty()) append(' ')
+                        append(composing)
+                    }
+                }
+                val matches = remember(effectiveQuery) {
+                    if (effectiveQuery.isBlank()) {
+                        com.kingzcheung.xime.data.RecentUsageStore.get(
+                            keyboardContext,
+                            com.kingzcheung.xime.data.RecentUsageStore.KEY_RECENT_EMOJIS,
+                        ).ifEmpty {
+                            com.kingzcheung.xime.data.EmojiData.categories.firstOrNull()?.emojis?.take(24).orEmpty()
+                        }
+                    } else {
+                        com.kingzcheung.xime.data.EmojiSearchIndex.search(effectiveQuery, limit = 48)
+                    }
+                }
+                androidx.compose.foundation.lazy.LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (matches.isEmpty()) {
+                        item {
+                            androidx.compose.material3.Text(
+                                text = "无匹配 Emoji",
+                                color = keyTextColor.copy(alpha = 0.55f),
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                            )
+                        }
+                    } else {
+                        items(matches.size, key = { matches[it] }) { idx ->
+                            val emoji = matches[idx]
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { callbacks.onEmojiSearchSelect?.invoke(emoji) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                androidx.compose.material3.Text(text = emoji, fontSize = 22.sp)
+                            }
+                        }
+                    }
+                }
+                ToolPanel(
+                    title = "搜索 Emoji",
+                    isFocused = true,
+                    backgroundColor = Color.Transparent,
+                    textColor = keyTextColor,
+                    accentColor = accentColor,
+                    cardBgColor = keyBgColor,
+                    onClose = { callbacks.onEmojiSearchClose?.invoke() },
+                    onFocusChange = { focused -> callbacks.onToolPanelFocusChange?.invoke(focused) },
+                    heightDp = clipboardSearchPanelHeight(true),
+                    hint = "中文 / 英文 / 代码（如 笑、smile、1f600）",
+                    statusText = "",
+                    singleLine = true,
+                    onTextChange = { emojiQuery = it },
+                    inline = true,
                 )
             }
 
@@ -2778,6 +2869,8 @@ fun KeyboardView(
                                     else viewModel.returnToTextKeyboard()
                                 },
                                 onEnter = { callbacks.onKeyPress("enter", false) },
+                                onSwitchNumber = { callbacks.onKeyPress("number", false) },
+                                onOpenEmojiSearch = callbacks.onEmojiSearchOpen,
                                 onOpenSymbolSettings = {
                                     viewModel.closeOverlay()
                                     runCatching {
@@ -2794,6 +2887,10 @@ fun KeyboardView(
                                 onDeleteFace = callbacks.onDeleteKaomoji,
                                 pickedKaomoji = pickedKaomoji,
                                 initialTabId = com.kingzcheung.xime.data.UnifiedSymbolCatalog.TAB_RECENT,
+                                isAsciiMode = state.isAsciiMode,
+                                enterKeyText = state.enterKeyText,
+                                keyBackgroundColor = keyBgColor,
+                                specialKeyBackgroundColor = specialKeyBgColor,
                                 backgroundColor = keyboardBgColor,
                                 textColor = keyTextColor,
                                 accentColor = accentColor,

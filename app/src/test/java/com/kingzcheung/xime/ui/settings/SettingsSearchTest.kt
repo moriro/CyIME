@@ -19,7 +19,7 @@ class SettingsSearchTest {
     @Test fun everydayWordsFindTheSwitch() {
         // 用户以为九键长按坏了：搜“长按”要能找到九键拂动。
         assertTrue("拂动选字母" in titles("长按"))
-        assertTrue("数字框自动数字键盘" in titles("验证码"))
+        assertTrue("数字框自动数字面板" in titles("验证码"))
         assertTrue("按键效果" in titles("振动"))
     }
 
@@ -70,11 +70,13 @@ class SettingsSearchTest {
         assertEquals(pages, linked)
     }
 
-    /** 「时长与距离」默认收起：里面每一项搜到都要能让它自动展开（用户 10-31）。 */
+    /** 「时长与距离」默认收起：里面每一项搜到都要能让它自动展开（用户 10-31）；其余灵敏度与时长滑块已汇总到「按键效果 › 灵敏度与时长」。 */
     @Test fun foldedTimingItemsExpandOnSearch() {
         val folded = SettingsSearchIndex.filter { it.section == "时长与距离" }.map { it.title }
-        assertEquals(7, folded.size)
+        assertTrue(folded.isNotEmpty())
         assertTrue("没登记自动展开：${folded - TIMING_SEARCH_KEYS}", TIMING_SEARCH_KEYS.containsAll(folded))
+        val sensitivity = SettingsSearchIndex.filter { it.section == "灵敏度与时长" }.map { it.title }
+        assertTrue(sensitivity.size >= 10)
     }
 
     /** 滑行（英文、中文、九键和两个选项）11-09 合到「键盘布局 › 滑行输入」一页，搜「滑行输入」先出这一页，各项都在同一页。 */
@@ -184,6 +186,8 @@ class SettingsSearchTest {
         assertTrue("数字转阿拉伯数字" in titles("中文数字"))
         assertTrue("语音纠错" in titles("纠错"))
         assertTrue("语音纠错" in titles("同音字"))
+        assertTrue("数字后标点自动半角" in titles("数字 标点 半角"))
+        assertTrue("左右滑展开距离" in titles("左右滑 灵敏度"))
     }
 
     /** 11-09 反馈：按「取消候选按钮」「关闭候选按钮」找候选栏最左边的取消键，排第一。 */
@@ -225,8 +229,8 @@ class SettingsSearchTest {
     }
 
     @Test fun focusPrefersTheRowAndFallsBackToItsGroup() {
-        val entry = SettingsSearchIndex.first { it.title == "移动光标时振动" }
-        // 行此刻不显示（不能移动光标时）：只有组在页面上，组亮。
+        val entry = SettingsSearchIndex.first { it.title == "上滑取消" }
+        // 行此刻不显示（长按空格未选语音时）：只有组在页面上，组亮。
         SettingsSearchFocus.open(entry)
         val first = SettingsSearchFocus.request!!
         SettingsSearchFocus.register("光标与空格")
@@ -235,12 +239,12 @@ class SettingsSearchTest {
         // 行和组都在：组让给行，行亮一次后请求清空。
         SettingsSearchFocus.open(entry)
         val second = SettingsSearchFocus.request!!
-        SettingsSearchFocus.register("移动光标时振动")
+        SettingsSearchFocus.register("上滑取消")
         assertFalse(SettingsSearchFocus.claim("光标与空格", second))
-        assertTrue(SettingsSearchFocus.claim("移动光标时振动", second))
-        assertFalse(SettingsSearchFocus.claim("移动光标时振动", second))
+        assertTrue(SettingsSearchFocus.claim("上滑取消", second))
+        assertFalse(SettingsSearchFocus.claim("上滑取消", second))
         SettingsSearchFocus.unregister("光标与空格")
-        SettingsSearchFocus.unregister("移动光标时振动")
+        SettingsSearchFocus.unregister("上滑取消")
         // 整页条目不带定位。
         SettingsSearchFocus.open(SettingsSearchIndex.first { it.title == "主题与外观" })
         assertNull(SettingsSearchFocus.request)

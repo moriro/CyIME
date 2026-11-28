@@ -62,12 +62,10 @@ internal fun Modifier.keyGlow(
 ): Modifier = composed {
     val visibility by rememberUpdatedState(glowVisibility.coerceIn(0f, 1f))
     val preferences = LocalKeyboardInputPreferences.current
-    // 液态玻璃（玻璃开着才生效）代替按键上的视觉样式；无边框模式或蜂窝布局不画边线与立体材质。
-    val borderless = preferences.hideKeyBorders
-    val liquidCap = applyMaterial && liquid && !borderless && preferences.frostedGlass.enabled && !LocalHoneycombKeys.current &&
+    // 液态玻璃（玻璃开着才生效）代替按键上的视觉样式；蜂窝布局不画边线与立体材质。
+    val liquidCap = applyMaterial && liquid && preferences.frostedGlass.enabled && !LocalHoneycombKeys.current &&
         com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(androidx.compose.ui.platform.LocalContext.current)
     val paintedCap = when {
-        borderless -> cap
         liquidCap -> Modifier.liquidGlassCap(cap, LocalKeyCornerRadius.current)
         applyMaterial -> cap.visualMaterial(VisualStyles.current, LocalKeyCornerRadius.current, materialLevel)
         else -> cap

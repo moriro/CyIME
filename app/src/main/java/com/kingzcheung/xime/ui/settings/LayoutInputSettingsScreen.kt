@@ -207,39 +207,6 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                                 ?.takeIf { settings.t9FlickLetters }?.message)
                         HorizontalDivider()
                         T9SwipeActionEditor(settings.reverseSymbolSwipe, settings.t9FlickLetters || settings.t9GlideTyping)
-                        HorizontalDivider()
-                        Column(Modifier.settingsSearchAnchor("拖到候选选词的距离").padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            Text("拖到候选选词的距离：键盘的 ${settings.candidateDragPercent.toInt()}%", style = MaterialTheme.typography.titleSmall)
-                            Slider(value = settings.candidateDragPercent,
-                                modifier = Modifier.testTag("t9-candidate-drag-percent"),
-                                // 去掉了 0 键就没有「下一项」可拖，这项不起作用：置灰并写明。
-                                enabled = !settings.t9MergeZeroIntoEnter,
-                                valueRange = 20f..80f, steps = 5,
-                                onValueChange = { settings = settings.copy(candidateDragPercent = normalizeCandidateDragPercent(it)) },
-                                onValueChangeFinished = { settings.save(context) })
-                            Text(if (settings.t9MergeZeroIntoEnter) "已去掉 0 键，这项不起作用"
-                                else "拖动「下一项」超过这个距离才算选词",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    })
-                    SettingsSection(title = "双字母键", content = {
-                        SettingsToggleItem(Icons.TwoTone.SwapHoriz, "左右滑动选字母",
-                            "双字母键左滑输入左边的字母，右滑输入右边的",
-                            checked = settings.fourteenLetterSwipe, onCheckedChange = {
-                                settings = settings.copy(fourteenLetterSwipe = it); settings.save(context)
-                            })
-                        // 原来各自一组、组里只有一行（11-02 整理合并）；距离九键拂动、假名拂动也共用，说明里写着。
-                        HorizontalDivider()
-                        Column(Modifier.settingsSearchAnchor("滑动触发距离").padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            Text("滑动触发距离：${settings.fourteenLetterSwipeDp.toInt()} dp", style = MaterialTheme.typography.titleSmall)
-                            Slider(value = settings.fourteenLetterSwipeDp,
-                                modifier = Modifier.testTag("fourteen-letter-distance"),
-                                valueRange = 12f..72f, steps = 29,
-                                onValueChange = { settings = settings.copy(fourteenLetterSwipeDp = normalizeLetterSwipeDistance(it)) },
-                                onValueChangeFinished = { settings.save(context) })
-                            Text("越大越不容易误触",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
                     })
                     InputExperienceSettings(setOf(InputExperiencePart.FLICK_DISC, InputExperiencePart.KANA),
                         if (com.kingzcheung.xime.settings.LanguagePreferences.japaneseOn(context)) "拂动与假名提示" else "拂动提示")

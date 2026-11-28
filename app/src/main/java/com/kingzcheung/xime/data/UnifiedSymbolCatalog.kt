@@ -40,15 +40,15 @@ object UnifiedSymbolCatalog {
 
     val builtInTabs: List<UnifiedSymbolTab> by lazy {
         val enRaw = byId("englishSymbols")
+        val mathDigits = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
         val enCommon = listOf(
-            "1", "2", "3", "4", "5", "6", "7", "8",
-            "9", "0", "!", "@", "#", "$", "%", "^",
+            "!", "@", "#", "$", "%", "^",
             "&", "*", "(", ")", "'", "\"", "=", "_",
             "`", ":", ";", "?", "~", "|", "+", "-",
             "\\", "/", "[", "]", "{", "}", "<", ">",
             ",", ".",
         )
-        val enRest = enRaw.filterNot { it in enCommon }
+        val enRest = enRaw.filterNot { it in enCommon || it in mathDigits }
         val currency = byId("currencySymbols")
         val latinFancy = byId("englishLetters")
         val ipa = byId("musicSymbols")
@@ -126,6 +126,7 @@ object UnifiedSymbolCatalog {
                 kind = UnifiedTabKind.SYMBOLS,
                 preserveWidth = true,
                 sections = listOf(
+                    SymbolSection("数字", entriesOf(mathDigits)),
                     SymbolSection("常用运算", entriesOf(mathBasic)),
                     SymbolSection("数学与集合", entriesOf(mathRest)),
                     SymbolSection("希腊字母", entriesOf(greek)),
@@ -209,6 +210,7 @@ object UnifiedSymbolCatalog {
         builtInTabs
         KaomojiData.categories
         EmojiData.drawableCategories
+        EmojiSearchIndex.prewarm()
         CustomSymbolTabs.load(context)
         CustomSymbolTabs.loadTabOrder(context)
         RecentUsageStore.get(context, RecentUsageStore.KEY_RECENT_EMOJIS)

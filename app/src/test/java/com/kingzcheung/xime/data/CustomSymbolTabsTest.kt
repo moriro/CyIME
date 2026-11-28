@@ -119,4 +119,24 @@ class CustomSymbolTabsTest {
         // Empty cells on top-right (cols 2..3, y=-125) fall back to nearest valid item (row 1 col 2/3 or top col 1)
         assertEquals(6, KeyboardKeyMetrics.longPressNearestIndex(125f, -110f, 0f, -150f, 50f, 50f, 4, 10))
     }
+
+    @Test
+    fun enDigitsMovedToMathTab() {
+        val enTab = UnifiedSymbolCatalog.builtInTabs.first { it.id == UnifiedSymbolCatalog.TAB_EN }
+        val mathTab = UnifiedSymbolCatalog.builtInTabs.first { it.id == UnifiedSymbolCatalog.TAB_MATH }
+        val enPrimaries = enTab.sections.flatMap { it.items }.map { it.primary }.toSet()
+        assertFalse("En 标签不应包含数字 1", "1" in enPrimaries)
+        assertFalse("En 标签不应包含数字 0", "0" in enPrimaries)
+        val mathDigitSec = mathTab.sections.firstOrNull { it.title == "数字" }
+        assertNotNull("Σ 标签应包含数字子分类", mathDigitSec)
+        assertEquals(listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"), mathDigitSec!!.items.map { it.primary })
+    }
+
+    @Test
+    fun emojiSearchMatchesChineseEnglishShortcodeAndHexCode() {
+        assertTrue("中文搜索「笑」应匹配到笑脸", EmojiSearchIndex.search("笑").any { it == "😀" || it == "😂" || it == "😊" })
+        assertTrue("英文搜索 smile 应匹配到笑脸", EmojiSearchIndex.search("smile").any { it == "😀" || it == "😊" || it == "😄" })
+        assertTrue("短码搜索 :joy: 应匹配到 😂", "😂" in EmojiSearchIndex.search(":joy:"))
+        assertTrue("十六进制码位 1f600 应匹配到 😀", "😀" in EmojiSearchIndex.search("1f600"))
+    }
 }

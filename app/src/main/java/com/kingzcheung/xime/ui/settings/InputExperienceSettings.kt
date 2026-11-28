@@ -69,61 +69,71 @@ internal fun InputExperienceSettings(
             @Composable fun divider() { if (!first) HorizontalDivider(); first = false }
             if (InputExperiencePart.SYMBOLS in parts) {
             divider()
+            val glideActive = settings.glideTyping || settings.chineseGlideTyping
+            val selectedMode = when {
+                glideActive || settings.symbolInputMode == com.kingzcheung.xime.ui.keyboard.SymbolInputMode.LONG_PRESS -> 2
+                settings.crossFlickInput -> 1
+                else -> 0
+            }
             Column(
                 Modifier
+                    .settingsSearchAnchor("手势", bleed = 16.dp, bleedVertical = 6.dp)
                     .settingsSearchAnchor("手势方案", bleed = 16.dp, bleedVertical = 6.dp)
-                    .settingsSearchAnchor("按键角标的符号和数字", bleed = 16.dp, bleedVertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .settingsSearchAnchor("按键角标的符号和数字", bleed = 16.dp, bleedVertical = 6.dp)
+                    .settingsSearchAnchor("长按弹出字母气泡", bleed = 16.dp, bleedVertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("手势方案", style = MaterialTheme.typography.titleSmall)
-                val corner = com.kingzcheung.xime.ui.keyboard.CornerInputChoice.of(settings)
-                val hints = com.kingzcheung.xime.ui.keyboard.rememberSwipeHintsEnabled()
-                Row(Modifier.fillMaxWidth().choiceCardRowHeight(176.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.entries.forEach { choice ->
-                        IllustratedChoiceCard(choice.label, corner == choice,
-                            onClick = {
-                                val next = when (choice) {
-                                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE,
-                                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE_BUBBLE ->
-                                        choice.applyTo(settings.copy(
-                                            cornerSymbolInput = true,
-                                            glideTyping = false,
-                                            chineseGlideTyping = false,
-                                        ))
-                                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS ->
-                                        choice.applyTo(settings.copy(
-                                            cornerSymbolInput = true,
-                                            glideTyping = settings.glideTyping || !settings.chineseGlideTyping,
-                                        ))
+                Text("手势", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (glideActive) "已开启「滑行输入」，当前仅可选「长按气泡」（关闭滑行后可切回拂动）。"
+                    else "与「滑行输入」冲突，开启「滑行输入」时仅可选「长按气泡」。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val gestureOptions = listOf(
+                    Triple(0, "上下拂动输入", "上下拂动输入角标，长按可弹出气泡"),
+                    Triple(1, "十字拂动输入", "如日语键盘效果，支持上下左右四向拂动与方向圆盘"),
+                    Triple(2, "长按气泡", "长按弹出角标与扩展符号气泡"),
+                )
+                gestureOptions.forEach { (idx, label, desc) ->
+                    val optionEnabled = !glideActive || idx == 2
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = optionEnabled) {
+                                val next = when (idx) {
+                                    0 -> com.kingzcheung.xime.ui.keyboard.InputGestureLocks
+                                        .withSymbolInputMode(settings, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.SWIPE_UP)
+                                        .copy(cornerSymbolInput = true, crossFlickInput = false, letterLongPressMenu = true)
+                                    1 -> com.kingzcheung.xime.ui.keyboard.InputGestureLocks
+                                        .withSymbolInputMode(settings, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.SWIPE_UP)
+                                        .copy(cornerSymbolInput = true, crossFlickInput = true, letterLongPressMenu = true, flickDirectionDisc = true)
+                                    else -> com.kingzcheung.xime.ui.keyboard.InputGestureLocks
+                                        .withSymbolInputMode(settings, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.LONG_PRESS)
+                                        .copy(cornerSymbolInput = true, crossFlickInput = false, letterLongPressMenu = false)
                                 }
                                 settings = next
                                 settings.save(context)
-                            },
-                            enabled = true,
-                            modifier = Modifier.weight(1f).then(if (choice == com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE_BUBBLE)
-                                Modifier.settingsSearchAnchor("长按弹出字母气泡") else Modifier),
-                            tag = "corner-input:${choice.name}", titleMaxLines = 2, illustrationPadding = 2.dp) {
-                            CornerInputIllustration(choice, settings.effectiveSymbolSwipeReversed, hints.up, hints.down)
+                            }
+                            .padding(vertical = 4.dp)
+                            .testTag("gesture-mode:$idx"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = selectedMode == idx, onClick = null, enabled = optionEnabled)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (optionEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                            )
+                            Text(
+                                desc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (optionEnabled) 1f else 0.5f),
+                            )
                         }
                     }
-                }
-                val hiddenNote = if (hints.up && hints.down) "" else "隐藏的角标照样能输入。"
-                Text(when (corner) {
-                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE -> "上下拂动输入角标，松手上屏。"
-                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE_BUBBLE ->
-                        "上下拂动输入角标，长按弹出多符号与字母气泡。"
-                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS ->
-                        "启用滑行输入，长按弹出角标与扩展符号气泡。"
-                } + hiddenNote, style = MaterialTheme.typography.bodySmall)
-                Column(
-                    Modifier.settingsSearchAnchor("长按触发时间", bleed = 16.dp, bleedVertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("长按触发时间：${symbolLongPressLabel(settings.symbolLongPressSeconds)} 秒")
-                    Text("所有键盘共用", style = MaterialTheme.typography.bodySmall)
-                    Slider(value = settings.symbolLongPressSeconds, modifier = Modifier.testTag("symbol-long-press-slider"),
-                        onValueChange = { settings = settings.copy(symbolLongPressSeconds = normalizeSymbolLongPressSeconds(it)) },
-                        onValueChangeFinished = { settings.save(context) }, valueRange = 0.1f..1f, steps = 17)
                 }
             }
             HorizontalDivider()
@@ -179,18 +189,6 @@ internal fun InputExperienceSettings(
                     })
             }
             divider()
-            // 长按删除速度（11-03 别人提的需求）：连删间隔和振动间隔一起换档，默认标准即原来的手感。
-            Column(Modifier.settingsSearchAnchor("长按删除速度", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("长按删除速度：${settings.deleteRepeatSpeed.label}")
-                Slider(value = settings.deleteRepeatSpeed.ordinal.toFloat(), modifier = Modifier.testTag("delete-repeat-speed"),
-                    onValueChange = { settings = settings.copy(deleteRepeatSpeed =
-                        com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.fromIndex(kotlin.math.round(it).toInt())) },
-                    onValueChangeFinished = { settings.save(context) },
-                    valueRange = 0f..com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.entries.lastIndex.toFloat(),
-                    steps = com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.entries.size - 2)
-                Text("按住删除键时连续删除的快慢", style = MaterialTheme.typography.bodySmall)
-            }
-            divider()
             // 删除键单独反向（11-05 别人的评论）：在「反转上下滑方向」之上再对调删除键的清空和撤回，角标不动；默认关，原来的方向不变。
             Row(Modifier.settingsSearchAnchor("删除键单独反向", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -201,17 +199,6 @@ internal fun InputExperienceSettings(
                     modifier = Modifier.testTag("reverse-delete-swipe"), onCheckedChange = {
                         settings = settings.copy(reverseDeleteSwipe = it); settings.save(context)
                     })
-            }
-            divider()
-            // 清空滑动距离（11-05 别人的评论：键盘矮时滑到屏幕边也不够 80dp）：只给 70%–120% 微调，默认 100% 不变。
-            Column(Modifier.settingsSearchAnchor("清空滑动距离", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val percent = com.kingzcheung.xime.ui.keyboard.normalizeClearSwipePercent(settings.clearSwipePercent).toInt()
-                Text("清空滑动距离：${if (percent == 100) "标准" else "$percent%"}")
-                Slider(value = percent.toFloat(), modifier = Modifier.testTag("clear-swipe-percent"),
-                    onValueChange = { settings = settings.copy(clearSwipePercent =
-                        com.kingzcheung.xime.ui.keyboard.normalizeClearSwipePercent(it)) },
-                    onValueChangeFinished = { settings.save(context) }, valueRange = 70f..120f, steps = 4)
-                Text("删除键滑动清空要滑多远", style = MaterialTheme.typography.bodySmall)
             }
             divider()
             Column(Modifier.settingsSearchAnchor("打字中清空整个输入框", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(),
@@ -401,56 +388,9 @@ internal fun InputExperienceSettings(
                 Switch(checked = settings.bottomLiftCursor, modifier = Modifier.testTag("bottom-lift-cursor-switch"),
                     onCheckedChange = { settings = settings.copy(bottomLiftCursor = it); settings.save(context) })
             }
-            if (settings.cursorGesture != CursorGestureMode.NONE || settings.bottomLiftCursor) {
-                // 只在总开关打开时显示：「按键效果」里关了振动或按键音，这里的开关不起作用。
-                @Composable fun cursorStepSwitch(title: String, description: String, checked: Boolean, tag: String,
-                    update: (Boolean) -> KeyboardInputPreferences) {
-                    Row(Modifier.settingsSearchAnchor(title, bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(title, style = MaterialTheme.typography.titleSmall)
-                            Text(description, style = MaterialTheme.typography.bodySmall)
-                        }
-                        Switch(checked = checked, modifier = Modifier.testTag(tag), onCheckedChange = {
-                            settings = update(it); settings.save(context)
-                        })
-                    }
-                }
-                if (SettingsPreferences.getHapticMode(context) != "disabled") cursorStepSwitch("移动光标时振动",
-                    "光标每移一字振动一下", settings.cursorStepHaptic, "cursor-step-haptic") { settings.copy(cursorStepHaptic = it) }
-                if (SettingsPreferences.isSoundEnabled(context)) cursorStepSwitch("移动光标时播放按键音",
-                    "光标每移一字响一下", settings.cursorStepSound, "cursor-step-sound") { settings.copy(cursorStepSound = it) }
-            }
             }
             if (InputExperiencePart.TIMING in parts) {
             divider()
-            // 触发时长跟着空格当前的长按功能放，标题写明它控制的是哪个功能。
-            @Composable fun spaceHoldSlider() {
-                val actionText = when (settings.effectiveSpaceHold) {
-                    SpaceHoldAction.CURSOR -> "移动光标"; SpaceHoldAction.REPEAT -> "连续输入空格"; SpaceHoldAction.VOICE_TOGGLE -> "说话"
-                }
-                Column(Modifier.settingsSearchAnchor("长按空格多久开始", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("长按空格多久开始$actionText：${"%.1f".format(settings.cursorHoldSeconds)} 秒")
-                    Slider(value = settings.cursorHoldSeconds, modifier = Modifier.testTag("cursor-hold-slider"),
-                        onValueChange = { settings = settings.copy(cursorHoldSeconds = normalizeCursorHoldSeconds(it)) },
-                        onValueChangeFinished = { settings.save(context) }, valueRange = 0.1f..1f, steps = 8)
-                }
-            }
-            spaceHoldSlider()
-            // 只显示当前生效的项：滑动移动光标关闭且底部留白滑动也关着时不显示光标距离。
-            if (settings.cursorGesture != CursorGestureMode.NONE || settings.bottomLiftCursor) {
-                Column(Modifier.settingsSearchAnchor("从中间滑到边缘走几行", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("从中间滑到屏幕边缘走：${"%.2f".format(settings.cursorSwipeLines).trimEnd('0').trimEnd('.')} 行")
-                    Text("按输入框宽度算", style = MaterialTheme.typography.bodySmall)
-                    Slider(value = settings.cursorSwipeLines, onValueChange = { settings = settings.copy(cursorSwipeLines = normalizeCursorSwipeLines(it)) },
-                        onValueChangeFinished = { settings.save(context) }, valueRange = 0.5f..3f, steps = 9)
-                }
-                Column(Modifier.settingsSearchAnchor("光标每移动一字所需距离", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("光标移动一字的距离：${settings.cursorStepDp.toInt()} 档(约 ${"%.1f".format(cursorDistanceMillimeters(settings.cursorStepDp))} 毫米)")
-                    Text("越小越灵敏", style = MaterialTheme.typography.bodySmall)
-                    Slider(value = settings.cursorStepDp, onValueChange = { settings = settings.copy(cursorStepDp = it) },
-                        onValueChangeFinished = { settings.save(context) }, valueRange = 6f..24f, steps = 17)
-                }
-            }
             // 长按语言键切换输入法（GitHub #60 #68，默认关）：打开后长按弹系统的输入法选择框，语言靠点按语言键轮换。
             Row(Modifier.settingsSearchAnchor("长按语言键切换输入法", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -463,28 +403,7 @@ internal fun InputExperienceSettings(
                         settings = settings.copy(languageKeyImePicker = it); settings.save(context)
                     })
             }
-            Column(Modifier.settingsSearchAnchor("长按语言键弹出列表", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // 开着「长按语言键切换输入法」时长按弹的是系统输入法框，不是列表；时长照样管它，标题跟着说实话。
-                Text("${if (settings.languageKeyImePicker) "长按语言键弹出输入法列表" else "长按语言键弹出列表"}：${"%.2f".format(settings.languageMenuHoldSeconds)} 秒")
-                Slider(value = settings.languageMenuHoldSeconds, modifier = Modifier.testTag("language-menu-hold-slider"),
-                    onValueChange = { settings = settings.copy(languageMenuHoldSeconds = normalizeLanguageMenuHoldSeconds(it)) },
-                    onValueChangeFinished = { settings.save(context) }, valueRange = 0.05f..1f, steps = 18)
-            }
-            // #426：打拼音时手指一偏就滑出符号，可以调远一点。
-            Column(Modifier.settingsSearchAnchor("上下滑输入符号的距离", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("上下滑输入符号的距离：${settings.symbolSwipeDp.toInt()} dp")
-                Text("越大越不容易误触", style = MaterialTheme.typography.bodySmall)
-                Slider(value = settings.symbolSwipeDp, modifier = Modifier.testTag("symbol-swipe-distance-slider"),
-                    onValueChange = { settings = settings.copy(symbolSwipeDp = com.kingzcheung.xime.ui.keyboard.normalizeSymbolSwipeDistance(it)) },
-                    onValueChangeFinished = { settings.save(context) }, valueRange = 30f..90f, steps = 14)
-            }
-            Column(Modifier.settingsSearchAnchor("符号键变 Ctrl 的时长", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("符号键变 Ctrl 的时长：${"%.1f".format(settings.symbolKeyHoldSeconds)} 秒")
-                Text("按住 !@# 超过这个时间变成 Ctrl", style = MaterialTheme.typography.bodySmall)
-                Slider(value = settings.symbolKeyHoldSeconds, modifier = Modifier.testTag("symbol-key-hold-slider"),
-                    onValueChange = { settings = settings.copy(symbolKeyHoldSeconds = normalizeSymbolKeyHoldSeconds(it)) },
-                    onValueChangeFinished = { settings.save(context) }, valueRange = 0.1f..2f, steps = 18)
-            }
+            SettingsNote("长按时长、拂动与光标灵敏度等设置已归入「按键效果」", jumps = listOf("按键效果"))
             }
             if (InputExperiencePart.HANDWRITING in parts) {
             divider()

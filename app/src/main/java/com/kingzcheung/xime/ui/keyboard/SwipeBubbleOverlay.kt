@@ -205,13 +205,15 @@ internal fun SwipeBubbleOverlay(data: BubbleDrawData?, live: Boolean = true,
     val placement = remember(anchorView) { PopupWindowPlacement(anchorView) }
     // 系统摆浮窗的参照和键盘窗口差了多少（见 [PopupWindowPlacement]）；变了换一个 provider，浮窗立刻重摆。
     val correction = PopupWindowCorrection.offsetFor(placement.origin)
-    val provider = remember(shadow, correction) {
+    val provider = remember(shadow, correction, data.boxLeft, data.boxTop, width, height) {
         object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize,
                 layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
                 val bubble = currentData
+                val rawY = (anchorBounds.top + bubble.boxTop - shadow).roundToInt()
                 val position = swipeBubbleWindowPosition(anchorBounds, windowSize, popupContentSize,
                     bubble.boxLeft, bubble.boxTop, shadow)
+                placement.clamped = rawY != position.y
                 displacedY = position.y + shadow - (anchorBounds.top + bubble.boxTop)
                 return placement.place(position)
             }

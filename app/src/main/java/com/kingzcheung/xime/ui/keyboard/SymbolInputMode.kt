@@ -37,35 +37,59 @@ internal fun symbolInputValue(value: String?, action: GestureAction?): String? =
 internal const val DEFAULT_SYMBOL_LONG_PRESS_MS = 500L
 
 /**
- * 「长按输入」（关闭角标滑动）：按满 [timeoutMillis] 立刻输入上方角标，不等松手；
- * 同时把气泡换成刚输入的角标，松手消失（用户 11-08，各布局、各语言一样）。
+ * 「长按输入」（关闭角标滑动）：
+ * - 只有 1 个角标且没有其他扩展符号时，按满 [timeoutMillis] 立刻输入并显示气泡；
+ * - 存在下角标、左右拂动符号、自定义长按符号或内置长按字母时，合并去重后弹出完整长按气泡，避免符号缺失。
  */
 internal fun KeyGestureActions.withSymbolInput(
     mode: SymbolInputMode, symbol: String?, keepSwipe: Boolean = false,
     timeoutMillis: Long = DEFAULT_SYMBOL_LONG_PRESS_MS,
     extraSymbols: List<String> = emptyList(),
+    downSymbol: String? = null,
+    leftSymbol: String? = null,
+    rightSymbol: String? = null,
 ): KeyGestureActions {
-    if (mode != SymbolInputMode.LONG_PRESS || symbol.isNullOrEmpty() || onUp == null ||
-        onLongPress != null || longPressDrawableIds.isNotEmpty()) return this
-    val commitSymbol = onUp
-    val extras = extraSymbols.filter { it.isNotEmpty() && it != symbol }.distinct()
-    if (extras.isNotEmpty()) {
-        val selectExtra = onLongPressSelect
-        val menu = listOf(symbol) + extras
+    if (mode != SymbolInputMode.LONG_PRESS || onLongPress != null || longPressDrawableIds.isNotEmpty()) return this
+    val commitUpper = onUp
+    val commitLower = onDown
+    val commitLeft = onLeft
+    val commitRight = onRight
+    val selectExtra = onLongPressSelect
+    val top = symbol?.takeIf { it.isNotEmpty() && (commitUpper != null || selectExtra != null) }
+    val bottom = downSymbol?.takeIf { it.isNotEmpty() && (commitLower != null || selectExtra != null) }
+    val left = leftSymbol?.takeIf { it.isNotEmpty() && (commitLeft != null || selectExtra != null) }
+    val right = rightSymbol?.takeIf { it.isNotEmpty() && (commitRight != null || selectExtra != null) }
+    val merged = buildList {
+        top?.let(::add)
+        bottom?.let { if (it !in this) add(it) }
+        left?.let { if (it !in this) add(it) }
+        right?.let { if (it !in this) add(it) }
+        extraSymbols.forEach { if (it.isNotEmpty() && it !in this) add(it) }
+        longPressItems.forEach { if (it.isNotEmpty() && it !in this) add(it) }
+    }
+    if (merged.isEmpty()) return this
+    val pick: (String) -> Unit = { chosen ->
+        when {
+            top != null && chosen == top && commitUpper != null -> commitUpper.invoke(top)
+            bottom != null && chosen == bottom && commitLower != null -> commitLower.invoke(bottom)
+            left != null && chosen == left && commitLeft != null -> commitLeft.invoke()
+            right != null && chosen == right && commitRight != null -> commitRight.invoke()
+            else -> selectExtra?.invoke(chosen)
+        }
+    }
+    if (merged.size > 1) {
         return copy(
             onUp = if (keepSwipe) onUp else null,
             blockUpSwipe = !keepSwipe,
             longPressTimeoutMillis = timeoutMillis,
-            longPressItems = menu,
-            longPressCenterItems = listOf(symbol),
+            longPressItems = merged,
+            longPressCenterItems = listOfNotNull(top ?: bottom ?: merged.firstOrNull()),
             onLongPress = null,
-            onLongPressSelect = { chosen ->
-                if (chosen == symbol) commitSymbol(symbol)
-                else selectExtra?.invoke(chosen)
-            },
+            onLongPressSelect = pick,
             longPressBubbleText = null,
         )
     }
+    val only = merged.single()
     return copy(
         onUp = if (keepSwipe) onUp else null,
         blockUpSwipe = !keepSwipe,
@@ -73,29 +97,42 @@ internal fun KeyGestureActions.withSymbolInput(
         // The timeout callback commits once; no release-time menu may commit a second value.
         longPressItems = emptyList(),
         onLongPressSelect = null,
-        onLongPress = { commitSymbol(symbol) },
-        longPressBubbleText = symbol,
+        onLongPress = { pick(only) },
+        longPressBubbleText = only,
     )
 }
 
 internal fun KeyGestureActions.withGlideCornerMenu(
     upper: String?, lower: String?, timeoutMillis: Long = DEFAULT_SYMBOL_LONG_PRESS_MS,
     extraSymbols: List<String> = emptyList(),
+    leftSymbol: String? = null,
+    rightSymbol: String? = null,
 ): KeyGestureActions {
     if (onLongPress != null || longPressDrawableIds.isNotEmpty()) return this
     val commitUpper = onUp
     val commitLower = onDown
+    val commitLeft = onLeft
+    val commitRight = onRight
     val selectExtra = onLongPressSelect
-    val top = upper?.takeIf { it.isNotEmpty() && commitUpper != null }
-    val bottom = lower?.takeIf { it.isNotEmpty() && commitLower != null && it != top }
-    val extras = extraSymbols.filter { it.isNotEmpty() && it != top && it != bottom }.distinct()
-    if (top == null && extras.isEmpty() && longPressItems.isNotEmpty()) return this
-    val items = listOfNotNull(top, bottom) + extras
+    val top = upper?.takeIf { it.isNotEmpty() && (commitUpper != null || selectExtra != null) }
+    val bottom = lower?.takeIf { it.isNotEmpty() && (commitLower != null || selectExtra != null) && it != top }
+    val left = leftSymbol?.takeIf { it.isNotEmpty() && (commitLeft != null || selectExtra != null) }
+    val right = rightSymbol?.takeIf { it.isNotEmpty() && (commitRight != null || selectExtra != null) }
+    val items = buildList {
+        top?.let(::add)
+        bottom?.let { if (it !in this) add(it) }
+        left?.let { if (it !in this) add(it) }
+        right?.let { if (it !in this) add(it) }
+        extraSymbols.forEach { if (it.isNotEmpty() && it !in this) add(it) }
+        longPressItems.forEach { if (it.isNotEmpty() && it !in this) add(it) }
+    }
     if (items.isEmpty()) return this
     val pick: (String) -> Unit = { chosen ->
         when {
-            top != null && chosen == top -> commitUpper?.invoke(top)
-            bottom != null && chosen == bottom -> commitLower?.invoke(bottom)
+            top != null && chosen == top && commitUpper != null -> commitUpper.invoke(top)
+            bottom != null && chosen == bottom && commitLower != null -> commitLower.invoke(bottom)
+            left != null && chosen == left && commitLeft != null -> commitLeft.invoke()
+            right != null && chosen == right && commitRight != null -> commitRight.invoke()
             else -> selectExtra?.invoke(chosen)
         }
     }
@@ -103,7 +140,7 @@ internal fun KeyGestureActions.withGlideCornerMenu(
         onUp = null, blockUpSwipe = true, onDown = null, blockDownSwipe = true,
         longPressTimeoutMillis = timeoutMillis,
         longPressItems = if (items.size > 1) items else emptyList(),
-        longPressCenterItems = listOfNotNull(top ?: bottom ?: extras.firstOrNull()),
+        longPressCenterItems = listOfNotNull(top ?: bottom ?: items.firstOrNull()),
         onLongPressSelect = if (items.size > 1) pick else null,
         onLongPress = if (items.size > 1) null else ({ pick(items.single()) }),
         longPressBubbleText = items.singleOrNull(),

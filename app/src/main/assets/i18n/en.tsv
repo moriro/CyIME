@@ -2205,6 +2205,8 @@ settings-fold:语言键切换方式	=
 横竖屏分开记布局	Separate layouts for portrait and landscape
 标点上屏首选	Commit top candidate on punctuation
 输入成对符号	Type paired symbols
+数字后标点自动半角	Half-width punctuation after digits
+数字后输入「。」「，」「、」先上半角，后续非数字再转全角；关闭则原样上屏，退格一次可转半角	Commit half-width . or , after digits and convert to full-width before non-digits; when off, commit as-is and one Backspace converts to half-width
 回车发送	Enter sends
 分体与键宽	Split & key width
 分体键盘	Split keyboard
@@ -4084,6 +4086,8 @@ Rime 官方五笔86，支持拼音反查。	Official Rime Wubi 86 with pinyin lo
 经典	Classic
 右侧收起	Hide on right
 左右滑展开候选	Swipe to expand candidates
+左右滑展开距离	Swipe-to-expand distance
+拉出这么远松手就展开或收起，越小越灵敏，越大越不易误触	Pull distance to expand or collapse; smaller is more sensitive, larger avoids accidental triggers
 适合全面屏手势	Suits gesture navigation
 适合三键导航	Suits 3-button navigation
 适合全面屏，随时收键盘	Suits gestures; hide any time
@@ -4131,8 +4135,6 @@ Rime 官方五笔86，支持拼音反查。	Official Rime Wubi 86 with pinyin lo
 已添加的自定义分类	Custom tabs
 未解析到有效符号，请检查格式	No valid symbols found, please check the format
 切换输入法	Switch IME
-不显示按键边框	Hide key borders
-隐藏按键边框与键帽底色，仅保留文字与按压反馈	Hide key borders and caps, keeping labels and press feedback
 键盘手势	Keyboard gestures
 按键扩展	Key extensions
 扩展符号	Extended symbols
@@ -4144,6 +4146,19 @@ Rime 官方五笔86，支持拼音反查。	Official Rime Wubi 86 with pinyin lo
 手势方案	Gesture scheme
 拂动输入	Flick input
 拂动输入+长按气泡	Flick + long-press popup
+上下拂动输入	Vertical flick
+十字拂动输入	4-way cross flick
+长按气泡	Long-press popup
+布局与手势	Layout & gestures
+数字面板	Number panel
+数字框自动数字面板	Auto number panel for numeric fields
+14键均匀排布	Even 14-key widths
+标签：顶部	Tabs: Top
+标签：底部	Tabs: Bottom
+标签排序	Reorder tabs
+灵敏度与时长	Sensitivity & timing
+保存当前为新方案	Save current as new preset
+搜索 Emoji	Search emoji
 滑行输入+长按气泡	Glide + long-press popup
 长按触发时间	Long-press trigger time
 拂动反转	Reverse flick direction

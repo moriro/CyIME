@@ -33,6 +33,7 @@ import androidx.compose.material.icons.twotone.Reorder
 import androidx.compose.material.icons.twotone.VerticalAlignBottom
 import androidx.compose.material.icons.twotone.Keyboard
 import androidx.compose.material.icons.twotone.Lightbulb
+import androidx.compose.material.icons.twotone.Lock
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -109,7 +110,7 @@ private fun LayoutDisplayPage(
     var rightKey by remember { mutableStateOf(SettingsPreferences.candidateRightKey(context)) }
     val rightKeyCloses = rightKey == com.kingzcheung.xime.settings.CandidateRightKey.CLOSE
 
-    KeyboardSettingsScaffold(pageTitle ?: "键盘布局", { if (page != null) closePage() else onBack() },
+    KeyboardSettingsScaffold(pageTitle ?: "布局与手势", { if (page != null) closePage() else onBack() },
         preview = true, example = if (page == "candidates") com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Example.Candidates
             else com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Example.Keyboard) { modifier ->
         val listState = rememberSettingsSearchListState()
@@ -120,25 +121,40 @@ private fun LayoutDisplayPage(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = keyboardPreviewContentPadding()
         ) {
-            if (page == null) item {
-                SettingsSection(title = "各布局", content = {
+            if (page == "keyboard_layouts") item {
+                SettingsSection(title = "键盘布局", content = {
                     val japanese = com.kingzcheung.xime.settings.LanguagePreferences.japaneseOn(context)
-                    LayoutInputCategory.entries.forEachIndexed { index, category ->
+                    listOf(LayoutInputCategory.Qwerty, LayoutInputCategory.Nine).forEachIndexed { index, category ->
                         if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                         SettingsItem(category.icon, category.title, category.description(japanese),
                             onClick = { onOpenLayout(category.route) }, showArrow = true)
                     }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SettingsItem(Icons.TwoTone.DashboardCustomize, "布局管理", "选择切换栏里的布局，编辑自定义布局",
+                        onClick = { context.startActivity(android.content.Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java)) },
+                        showArrow = true)
                 })
             }
             if (page == "bottom_gap") item {
                 FixedBottomCalibrationSettings()
             }
             if (page == null) item {
-                SettingsSection(title = "布局与符号", content = {
-                    SettingsItem(Icons.TwoTone.DashboardCustomize, "布局管理", "选择切换栏里的布局，编辑自定义布局",
-                        onClick = { context.startActivity(android.content.Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java)) },
-                        showArrow = true)
+                SettingsSection(title = "布局与滑行", content = {
+                    SettingsItem(Icons.TwoTone.Keyboard, "键盘布局", "26 键、九键与 14 键、布局管理",
+                        onClick = { openPage("keyboard_layouts") }, showArrow = true)
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SettingsItem(Icons.TwoTone.Gesture, LayoutInputCategory.Glide.title, LayoutInputCategory.Glide.description,
+                        onClick = { onOpenLayout(LayoutInputCategory.Glide.route) }, showArrow = true)
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SettingsItem(Icons.TwoTone.Lightbulb, "更多手势", "删除键、空格光标、边缘手势与按键技巧",
+                        onClick = { openPage("gestures") }, showArrow = true)
+                })
+            }
+            if (page == null) item {
+                InputExperienceSettings(setOf(InputExperiencePart.SYMBOLS, InputExperiencePart.FLICK_DISC), "手势")
+            }
+            if (page == null) item {
+                SettingsSection(title = "布局", content = {
                     var perOrientation by remember {
                         mutableStateOf(com.kingzcheung.xime.settings.OrientationLayouts.isEnabled(context))
                     }
@@ -164,11 +180,11 @@ private fun LayoutDisplayPage(
                             pairedSymbols = it; SettingsPreferences.setPairedSymbolsEnabled(context, it)
                         })
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    var symbolReturn by remember { mutableStateOf(SettingsPreferences.isSymbolReturnAfterPickEnabled(context)) }
-                    SettingsToggleItem(Icons.TwoTone.EmojiSymbols, "选完符号自动返回",
-                        "在符号页点一个符号后回到打字键盘",
-                        checked = symbolReturn, onCheckedChange = {
-                            symbolReturn = it; SettingsPreferences.setSymbolReturnAfterPickEnabled(context, it)
+                    var digitSmartPunctuation by remember { mutableStateOf(SettingsPreferences.isDigitSmartPunctuationEnabled(context)) }
+                    SettingsToggleItem(Icons.TwoTone.Dialpad, "数字后标点自动半角",
+                        "数字后输入「。」「，」「、」先上半角，后续非数字再转全角；关闭则原样上屏，退格一次可转半角",
+                        checked = digitSmartPunctuation, onCheckedChange = {
+                            digitSmartPunctuation = it; SettingsPreferences.setDigitSmartPunctuationEnabled(context, it)
                         })
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     var enterSends by remember { mutableStateOf(SettingsPreferences.isEnterSendsEnabled(context)) }
@@ -177,10 +193,7 @@ private fun LayoutDisplayPage(
                         checked = enterSends, onCheckedChange = {
                             enterSends = it; SettingsPreferences.setEnterSendsEnabled(context, it)
                         })
-                })
-            }
-            if (page == null) item {
-                SettingsSection(title = "分体与键宽", content = {
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     val split = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences().splitKeyboardEnabled
                     SettingsToggleItem(SplitKeyboardIcon, "分体键盘",
                         "26 键和 14 键分成左右两半，屏幕窄时不分",
@@ -204,19 +217,25 @@ private fun LayoutDisplayPage(
                         checked = wideKeys, onCheckedChange = { SettingsPreferences.setWideKeysEnabled(context, it) })
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     val evenMerged = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences().evenMergedKeys
-                    SettingsToggleItem(Icons.TwoTone.ViewWeek, "合并键均匀排布",
+                    SettingsToggleItem(Icons.TwoTone.ViewWeek, "14键均匀排布",
                         "14 键等合并键布局里，各键宽度更均匀",
                         checked = evenMerged, onCheckedChange = { SettingsPreferences.setEvenMergedKeysEnabled(context, it) },
-                        // 分体按 26 键中线拆左右，均匀排布在分体时不起作用：置灰并说明，不让它看着开着却没用。
-                        lockMessage = if (split) "关闭「分体键盘」后可用" else null)
+                        lockMessage = if (split) "关闭「分体键盘」后可用" else null,
+                        searchKey = "合并键均匀排布")
                     if (!split) EvenMergedKeysLegend(evenMerged)
                 })
             }
             if (page == null) item {
                 SettingsSection(title = "尺寸与位置", content = {
-                    SettingsItem(Icons.TwoTone.AspectRatio, keyboardPanelTitle(com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Panel.RESIZE),
+                    SettingsItem(Icons.TwoTone.AspectRatio, "调整尺寸",
                         "高度、宽度、悬浮、透明度",
-                        onClick = { onOpenLayout(SettingsRoutes.KeyboardResize) }, showArrow = true)
+                        onClick = { onOpenLayout(SettingsRoutes.KeyboardResize) }, showArrow = true,
+                        searchKey = keyboardPanelTitle(com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Panel.RESIZE))
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SettingsToggleItem(Icons.TwoTone.Lock, "锁定悬浮键盘位置和大小",
+                        "锁定后不能移动或缩放，长按底部横条解锁",
+                        checked = com.kingzcheung.xime.ui.keyboard.rememberFloatingGeometryLocked(),
+                        onCheckedChange = { SettingsPreferences.setFloatingGeometryLocked(context, it) })
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     SettingsItem(Icons.TwoTone.VerticalAlignBottom, "底部留白校准", "调整键盘底排的高度",
                         onClick = { openPage("bottom_gap") }, showArrow = true)
@@ -227,7 +246,7 @@ private fun LayoutDisplayPage(
                 })
             }
             if (page == null) item {
-                SettingsSection(title = "数字键盘", content = {
+                SettingsSection(title = "数字面板", content = {
                     var autoNumberKeyboard by remember {
                         mutableStateOf(SettingsPreferences.isAutoNumberKeyboardEnabled(context))
                     }
@@ -239,12 +258,12 @@ private fun LayoutDisplayPage(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "数字框自动数字键盘",
+                                text = "数字框自动数字面板",
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = "在号码、验证码等输入框里自动打开数字键盘",
+                                text = "在号码、验证码等输入框里自动打开数字面板",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -258,17 +277,14 @@ private fun LayoutDisplayPage(
                         )
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    // 数字位置（11-22 群里有人要，默认 1 2 3 在上不变）：两张小键盘图点选，见 NumberPadOrderChoice.kt。
                     NumberPadOrderChoice()
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    // 数字键盘左栏（用户 11-09）：进「按键符号 → 数字侧栏」改字、加减格子、调顺序。
                     SettingsItem(Icons.TwoTone.EmojiSymbols, "左栏符号",
-                        "数字键盘左侧一列的符号",
+                        "数字面板左侧一列的符号",
                         onClick = { com.kingzcheung.xime.ui.keyboard.openSideSymbolEditor(context,
                             com.kingzcheung.xime.ui.keyboard.SideSymbolTarget.NUMBER) },
                         showArrow = true, searchKey = "数字键盘左栏符号")
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    // 数字行（默认关）：点开关打开，点这一行进「按键符号 → 数字行」改键和顺序。
                     val numberRowPrefs = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences()
                     val numberRow = numberRowPrefs.numberRow
                     SettingsToggleItem(Icons.TwoTone.FormatListNumbered, "数字行",
@@ -278,15 +294,14 @@ private fun LayoutDisplayPage(
                             com.kingzcheung.xime.ui.keyboard.SideSymbolTarget.NUMBER_ROW) },
                         showArrow = true)
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    // 数字行和字母一样高（#444，默认关）：只在数字行开着时显示。
-                    if (numberRow) {
-                        SettingsToggleItem(Icons.TwoTone.FormatListNumbered, "数字行和字母一样高",
-                            "关着时数字行矮一点。键盘总高不变",
-                            checked = numberRowPrefs.numberRowFullHeight,
-                            onCheckedChange = { SettingsPreferences.setNumberRowFullHeight(context, it) })
-                        HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    }
-                    // 打数字出短语（别人请求；11-24 起默认开）：见 service/DigitPhrases.kt。
+                    SettingsToggleItem(Icons.TwoTone.FormatListNumbered, "数字行和字母一样高",
+                        "关着时数字行矮一点。键盘总高不变",
+                        checked = numberRowPrefs.numberRowFullHeight,
+                        onCheckedChange = { SettingsPreferences.setNumberRowFullHeight(context, it) })
+                })
+            }
+            if (page == null) item {
+                SettingsSection(title = "短语", content = {
                     var digitPhrases by remember { mutableStateOf(com.kingzcheung.xime.service.DigitPhrases.isEnabled(context)) }
                     SettingsToggleItem(Icons.TwoTone.Dialpad, "数字出短语",
                         "打数字时，候选里给出编码相符的「我的短语」",
@@ -296,7 +311,6 @@ private fun LayoutDisplayPage(
                         },
                         costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.DIGIT_PHRASES)
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    // 英文出短语（别人请求 #269，默认关）：见 service/EnglishPhrases.kt。
                     var englishPhrases by remember { mutableStateOf(com.kingzcheung.xime.service.EnglishPhrases.isEnabled(context)) }
                     SettingsToggleItem(Icons.TwoTone.Dialpad, "英文出短语",
                         "英文打出短语编码时，候选里给出「我的短语」",
@@ -305,7 +319,6 @@ private fun LayoutDisplayPage(
                             com.kingzcheung.xime.service.EnglishPhrases.setEnabled(context, it)
                         })
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    // 联想常用数字（用户 11-04 要求，默认开）：见 service/NumberHistory.kt。关掉即清空记下的数字。
                     var numberHistory by remember { mutableStateOf(com.kingzcheung.xime.service.NumberHistory.isEnabled(context)) }
                     SettingsToggleItem(Icons.TwoTone.Dialpad, "联想常用数字",
                         "打过的常用长数字，打开头时直接给出",
@@ -921,6 +934,7 @@ private fun FixedBottomCalibrationSettings() {
 
 /** 「键盘布局」之外直接从首页进入的两页：route, title, one-line description. */
 internal val LayoutDisplayPages = listOf(
+    Triple("keyboard_layouts", "键盘布局", "26 键、九键与 14 键、布局管理"),
     Triple("bottom_gap", "底部留白校准", "调整键盘底排的高度"),
     Triple("candidates", "候选词", "字号、注释、按钮、编码显示"),
     Triple("gestures", "键盘手势", "角标手势、删除键、空格、光标"),

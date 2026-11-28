@@ -128,9 +128,8 @@ fun SpaceKeyButton(
     var swipeUpProgress by remember { mutableFloatStateOf(0f) }
     var swipeUpArmed by remember { mutableStateOf(false) }
     val frostedGlass = settings.frostedGlass
-    val hideKeyBorders = settings.hideKeyBorders
-    val shadow = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, backgroundColor, frostedGlass.enabled, hideKeyBorders) {
-        if (shadowEnabled && !frostedGlass.enabled && !hideKeyBorders) Modifier.drawBehind {
+    val shadow = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, backgroundColor, frostedGlass.enabled) {
+        if (shadowEnabled && !frostedGlass.enabled) Modifier.drawBehind {
             drawRoundRect(crispShadowColor(backgroundColor), topLeft = Offset(0f, shadowElevation.toPx()),
                 size = size, cornerRadius = CornerRadius(KeyShapes.current.radius(shadowShapeRadius).toPx()))
         } else Modifier
@@ -139,7 +138,6 @@ fun SpaceKeyButton(
         backgroundColor, textColor, frostedGlass,
         legacyStateColor = if (pressed) backgroundColor.copy(alpha = 0.7f) else backgroundColor,
         pressed = pressed,
-        hideBorders = hideKeyBorders,
     )
     // 上滑取消的提示只在麦克风真开着时显示（语音总开关关着时长按不会开麦）。
     val showVoiceCancel = voiceHolding && isVoiceMode

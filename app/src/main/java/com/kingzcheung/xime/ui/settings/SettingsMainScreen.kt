@@ -248,21 +248,9 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.Keyboard,
-                        title = stringResource(R.string.item_layouts_title), searchKey = "键盘布局",
-                        subtitle = stringResource(R.string.item_layouts_summary),
+                        title = "布局与手势", searchKey = "布局与手势",
+                        subtitle = "键盘布局、滑行、手势、尺寸、数字面板与短语",
                         onClick = onNavigateToLayoutDisplay,
-                        showArrow = true
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsItem(
-                        icon = Icons.TwoTone.Swipe,
-                        title = stringResource(R.string.item_gestures_title), searchKey = "键盘手势",
-                        subtitle = stringResource(R.string.item_gestures_summary),
-                        onClick = { onNavigateToRoute("${SettingsRoutes.LayoutDisplay}?page=gestures") },
                         showArrow = true
                     )
                     HorizontalDivider(
@@ -273,7 +261,7 @@ fun SettingsMainContent(
                     SettingsItem(
                         icon = androidx.compose.material.icons.Icons.TwoTone.EmojiSymbols,
                         title = "按键扩展", searchKey = "按键扩展",
-                        subtitle = "字母键上下滑、长按符号、数字行与标点配置",
+                        subtitle = "四向拂动、长按符号、数字行、符号面板与预设方案",
                         onClick = {
                             context.startActivity(Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java)
                                 .putExtra("edit_symbols", true))

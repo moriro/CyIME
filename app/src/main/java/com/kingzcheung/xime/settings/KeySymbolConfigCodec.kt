@@ -14,6 +14,8 @@ import java.util.Locale
  */
 internal object KeySymbolConfigCodec {
     const val MAX_ITEMS = 30
+    const val NONE_TOKEN = "\\cyNone"
+    private const val NONE_SENTINEL = "\u0000"
 
     /**
      * 通过 `\cy...` 转义触发的特殊编辑/面板动作。
@@ -27,6 +29,10 @@ internal object KeySymbolConfigCodec {
     )
 
     val actionEscapes: List<ActionEscape> = listOf(
+        ActionEscape(NONE_TOKEN, "none", "空"),
+        ActionEscape("\\cyClear", "clear_composition", "清空"),
+        ActionEscape("\\cyClearAll", "clear_all", "清空输入框"),
+        ActionEscape("\\cyUndoClear", "undo_clear", "撤回清空"),
         ActionEscape("\\cyCopy", "copy", "复制"),
         ActionEscape("\\cyPaste", "paste", "粘贴"),
         ActionEscape("\\cyPastePlain", "paste_plain", "纯文本"),
@@ -39,6 +45,16 @@ internal object KeySymbolConfigCodec {
         ActionEscape("\\cyEnd", "end", "段尾", aliases = listOf("\\cyLineEnd")),
         ActionEscape("\\cySend", "send", "发送"),
         ActionEscape("\\cyNewline", "newline", "换行"),
+        ActionEscape("\\cySplit", "syllable_split", "分词"),
+        ActionEscape("\\cyDelete", "delete", "退格"),
+        ActionEscape("\\cyVoice", "voice", "语音"),
+        ActionEscape("\\cyCursorLeft", "cursor_left", "光标左移"),
+        ActionEscape("\\cyCursorRight", "cursor_right", "光标右移"),
+        ActionEscape("\\cySwitchIme", "switch_ime", "切换输入法"),
+        ActionEscape("\\cySymbol", "symbol", "符号面板"),
+        ActionEscape("\\cyNumber", "number", "数字面板"),
+        ActionEscape("\\cyEnter", "enter", "回车"),
+        ActionEscape("\\cySpace", "space", "空格"),
     )
 
     private val actionByLowerToken: Map<String, ActionEscape> = buildMap {
@@ -50,9 +66,14 @@ internal object KeySymbolConfigCodec {
         }
     }
 
-    /** 若 [token] 是特殊动作转义（如 `\cyCopy`），返回对应的动作 id，否则返回 null。 */
-    fun actionIdOf(token: String?): String? =
-        token?.let { actionByLowerToken[it.lowercase(Locale.ROOT)]?.actionId }
+    fun isNoneToken(token: String?): Boolean =
+        token != null && token.equals(NONE_TOKEN, ignoreCase = true)
+
+    /** 若 [token] 是特殊动作转义（如 `\cyCopy`），返回对应的动作 id，否则返回 null（`\cyNone` 返回 null）。 */
+    fun actionIdOf(token: String?): String? {
+        if (token.isNullOrEmpty() || isNoneToken(token)) return null
+        return actionByLowerToken[token.lowercase(Locale.ROOT)]?.actionId
+    }
 
     fun isActionToken(token: String?): Boolean = actionIdOf(token) != null
 
@@ -100,6 +121,51 @@ internal object KeySymbolConfigCodec {
             result += up
         }
         return result
+    }
+
+    /** 解析四向拂动（上、下、左、右）与长按气泡列表的拆分结果。 */
+    data class KeySlots4(
+        val up: String,
+        val down: String,
+        val left: String,
+        val right: String,
+        val extras: List<String>,
+    ) {
+        val all: List<String>
+            get() = buildList {
+                listOf(up, down, left, right).forEach { if (it.isNotEmpty() && it !in this) add(it) }
+                extras.forEach { if (it.isNotEmpty() && it !in this) add(it) }
+            }
+    }
+
+    fun toSlots4(raw: String): KeySlots4 {
+        val items = parseValue(raw)
+        val up = items.getOrNull(0).orEmpty()
+        val down = items.getOrNull(1).orEmpty()
+        val left = items.getOrNull(2).orEmpty()
+        val right = items.getOrNull(3).orEmpty()
+        val extras = items.drop(4).filter { it.isNotEmpty() }.distinct()
+        return KeySlots4(up, down, left, right, extras)
+    }
+
+    fun fromSlots4(up: String, down: String, left: String, right: String, extras: List<String>): List<String> {
+        val cleanExtras = extras.filter { it.isNotEmpty() }
+        val result = mutableListOf(up, down, left, right)
+        result += cleanExtras
+        while (result.isNotEmpty() && result.last().isEmpty()) result.removeAt(result.lastIndex)
+        return result
+    }
+
+    /** 格式化为四向拂动友好的配置值：空占位输出 `\cyNone`。 */
+    fun formatValue4(items: List<String>): String {
+        val trimmed = items.dropLastWhile { it.isEmpty() }
+        if (trimmed.isEmpty()) return ""
+        val needDelimiter = trimmed.any { it.isEmpty() || isActionToken(it) || graphemeCount(it) > 1 }
+        return if (needDelimiter) {
+            trimmed.joinToString(";") { if (it.isEmpty()) NONE_TOKEN else escapeToken(it) }
+        } else {
+            trimmed.joinToString("") { escapeToken(it) }
+        }
     }
 
     /** 将符号列表格式化为配置值：全为非空单字素（且不含特殊动作）时紧凑连写，否则用 `;` 分隔。 */
@@ -216,7 +282,8 @@ internal object KeySymbolConfigCodec {
         while (i < raw.length) {
             when (raw[i]) {
                 ';' -> {
-                    result += current.toString()
+                    val token = current.toString()
+                    result += if (token == NONE_SENTINEL) "" else token.replace(NONE_SENTINEL, "")
                     current.setLength(0)
                     i++
                 }
@@ -231,7 +298,8 @@ internal object KeySymbolConfigCodec {
                 }
             }
         }
-        result += current.toString()
+        val token = current.toString()
+        result += if (token == NONE_SENTINEL) "" else token.replace(NONE_SENTINEL, "")
         return result
     }
 
@@ -248,7 +316,8 @@ internal object KeySymbolConfigCodec {
             if (raw[i] == '\\') {
                 flushPlain()
                 val (decoded, len) = decodeEscape(raw, i)
-                if (decoded.isNotEmpty()) result += decoded
+                if (decoded == NONE_SENTINEL) result += ""
+                else if (decoded.isNotEmpty()) result += decoded
                 i += len
             } else {
                 plain.append(raw[i])
@@ -263,7 +332,7 @@ internal object KeySymbolConfigCodec {
 
     private fun decodeEscape(raw: String, start: Int): Pair<String, Int> {
         if (start + 1 >= raw.length) return "\\" to 1
-        // 优先匹配 \cy<ActionName> 特殊动作转义（如 \cyCopy / \cyPaste / \cyUndo）
+        // 优先匹配 \cy<ActionName> 特殊动作转义（如 \cyNone / \cyCopy / \cyPaste / \cyUndo）
         if (start + 3 < raw.length &&
             (raw[start + 1] == 'c' || raw[start + 1] == 'C') &&
             (raw[start + 2] == 'y' || raw[start + 2] == 'Y')
@@ -272,7 +341,10 @@ internal object KeySymbolConfigCodec {
             while (end < raw.length && (raw[end].isLetterOrDigit() || raw[end] == '_')) end++
             val candidate = raw.substring(start, end)
             val matched = actionByLowerToken[candidate.lowercase(Locale.ROOT)]
-            if (matched != null) return matched.token to (end - start)
+            if (matched != null) {
+                val decoded = if (matched.token == NONE_TOKEN) NONE_SENTINEL else matched.token
+                return decoded to (end - start)
+            }
         }
         val next = raw[start + 1]
         return when (next) {

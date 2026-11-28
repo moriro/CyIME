@@ -476,6 +476,9 @@ internal fun rememberImeKeyboardCallbacks(
                 service.closeClipboardSearch(openBoard = false)
                 service.keyboardCallbacks?.onClipboardImageSelect?.invoke(image)
             },
+            onEmojiSearchOpen = { service.openEmojiSearch() },
+            onEmojiSearchClose = { service.closeEmojiSearch(openSymbols = true) },
+            onEmojiSearchSelect = { emoji -> service.selectEmojiSearchResult(emoji) },
             onToolPanelFocusChange = { focused ->
                 val ui = service.uiState.value
                 if (ui.toolPanelVisible && ui.toolPanelDisplay == com.kingzcheung.xime.plugin.core.api.ToolResult.LIVE.name) {

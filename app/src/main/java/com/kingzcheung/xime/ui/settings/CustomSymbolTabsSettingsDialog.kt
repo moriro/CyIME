@@ -51,14 +51,11 @@ import com.kingzcheung.xime.ui.i18n.Text
  */
 @Composable
 internal fun SymbolPanelTabEditor(
-    showPanelToggles: Boolean = true,
+    showPanelToggles: Boolean = false,
 ) {
     val context = LocalContext.current
     var customTabs by remember { mutableStateOf(CustomSymbolTabs.load(context)) }
     var tabOrder by remember { mutableStateOf(CustomSymbolTabs.loadTabOrder(context)) }
-    var tabAtBottom by remember { mutableStateOf(SettingsPreferences.isSymbolTabAtBottom(context)) }
-    var returnAfterPick by remember { mutableStateOf(SettingsPreferences.isSymbolReturnAfterPickEnabled(context)) }
-    var autoExpand by remember { mutableStateOf(SettingsPreferences.isSymbolAutoExpandEnabled(context)) }
     var editingId by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf(CustomSymbolTabs.TEMPLATE_CODE) }
     var errorText by remember { mutableStateOf<String?>(null) }
@@ -82,39 +79,8 @@ internal fun SymbolPanelTabEditor(
             .testTag("symbol-panel-editor"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (showPanelToggles) {
-            SymbolPanelToggleRow(
-                title = "符号栏分类置底",
-                description = "符号键盘的分类标签栏显示在底部；关闭时显示在顶部",
-                checked = tabAtBottom,
-                tag = "symbol-panel-tab-bottom",
-            ) {
-                tabAtBottom = it
-                SettingsPreferences.setSymbolTabAtBottom(context, it)
-            }
-            SymbolPanelToggleRow(
-                title = "选完符号自动返回",
-                description = "在符号页点一个符号后回到打字键盘",
-                checked = returnAfterPick,
-                tag = "symbol-panel-auto-return",
-            ) {
-                returnAfterPick = it
-                SettingsPreferences.setSymbolReturnAfterPickEnabled(context, it)
-            }
-            SymbolPanelToggleRow(
-                title = "自动展开符号面板",
-                description = "打开符号面板时自动拉高展开",
-                checked = autoExpand,
-                tag = "symbol-panel-auto-expand",
-            ) {
-                autoExpand = it
-                SettingsPreferences.setSymbolAutoExpandEnabled(context, it)
-            }
-            HorizontalDivider()
-        }
-
         Text(
-            text = if (editingId != null) "正在编辑自定义分类（修改后点「保存修改」）"
+            text = if (editingId != null) "正在编辑自定义标签（修改后点「保存修改」）"
             else "@title 名称，@icon 标签，@perline 每行数量(0自动)，[标题] 子分类，每行用 ; 分隔主符号与长按变体",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -203,7 +169,7 @@ internal fun SymbolPanelTabEditor(
 
         HorizontalDivider()
         Text(
-            text = "分类标签（可排序、编辑）",
+            text = "标签排序管理（预设不可编辑）",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -231,18 +197,6 @@ internal fun SymbolPanelTabEditor(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(
-                        enabled = index > 0,
-                        onClick = { moveTab(index, -1) },
-                    ) {
-                        Icon(Icons.Default.ArrowUpward, contentDescription = "上移")
-                    }
-                    IconButton(
-                        enabled = index < allTabs.lastIndex,
-                        onClick = { moveTab(index, 1) },
-                    ) {
-                        Icon(Icons.Default.ArrowDownward, contentDescription = "下移")
-                    }
                     if (custom != null) {
                         IconButton(
                             onClick = {
@@ -251,7 +205,7 @@ internal fun SymbolPanelTabEditor(
                                 errorText = null
                             },
                         ) {
-                            Icon(Icons.Outlined.Edit, contentDescription = "编辑分类")
+                            Icon(Icons.Outlined.Edit, contentDescription = "编辑标签")
                         }
                         IconButton(
                             onClick = {
@@ -265,17 +219,18 @@ internal fun SymbolPanelTabEditor(
                         ) {
                             Icon(Icons.Outlined.Delete, contentDescription = "删除")
                         }
-                    } else if (UnifiedSymbolCatalog.exportTabCode(tab) != null) {
-                        IconButton(
-                            onClick = {
-                                editingId = null
-                                code = UnifiedSymbolCatalog.exportTabCode(tab) ?: CustomSymbolTabs.TEMPLATE_CODE
-                                errorText = null
-                                Toast.makeText(context, "已载入「${tab.title}」到编辑框，可修改后添加为新分类", Toast.LENGTH_SHORT).show()
-                            },
-                        ) {
-                            Icon(Icons.Outlined.Edit, contentDescription = "载入编辑")
-                        }
+                    }
+                    IconButton(
+                        enabled = index > 0,
+                        onClick = { moveTab(index, -1) },
+                    ) {
+                        Icon(Icons.Default.ArrowUpward, contentDescription = "上移")
+                    }
+                    IconButton(
+                        enabled = index < allTabs.lastIndex,
+                        onClick = { moveTab(index, 1) },
+                    ) {
+                        Icon(Icons.Default.ArrowDownward, contentDescription = "下移")
                     }
                 }
             }

@@ -33,6 +33,7 @@ class SettingsRoundTripTest {
         Case("液态玻璃", true, false, S::setGlassLiquid, S::glassLiquid),
         Case("液态玻璃强度", "strong", "strongest", S::setGlassLiquidStrength, S::glassLiquidStrength),
         Case("数字框自动数字键盘", false, true, S::setAutoNumberKeyboardEnabled, S::isAutoNumberKeyboardEnabled),
+        Case("数字后标点自动半角", false, true, S::setDigitSmartPunctuationEnabled, S::isDigitSmartPunctuationEnabled),
         Case("分体键盘", true, false, S::setSplitKeyboardEnabled, S::isSplitKeyboardEnabled),
         Case("右半边也放 G 键", true, false, S::setSplitRightGEnabled, S::isSplitRightGEnabled),
         Case("数字行", true, false, S::setNumberRowEnabled, S::isNumberRowEnabled),
@@ -45,6 +46,7 @@ class SettingsRoundTripTest {
         Case("自动展开符号面板", true, false, S::setSymbolAutoExpandEnabled, S::isSymbolAutoExpandEnabled),
         Case("拼音大小", 1.25f, 1.0f, S::setPreeditTextScale, S::preeditTextScale),
         Case("候选栏取消按钮", true, false, S::setShowCandidateCancelButton, S::shouldShowCandidateCancelButton),
+        Case("左右滑展开距离", 20f, 44f, S::setCandidatePullThresholdDp, S::candidatePullThresholdDp),
         Case("联想关闭键用叉号", true, false, S::setAssociationCancelCross, S::isAssociationCancelCross),
         Case("编码显示位置", SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR, SettingsPreferences.INPUT_TEXT_INPUT_BOX,
             S::setInputTextLocation, S::getInputTextLocation),
@@ -70,7 +72,6 @@ class SettingsRoundTripTest {
         Case("候选词间距加宽", true, false, S::setWideCandidateSpacing, S::isWideCandidateSpacing),
         Case("短信验证码", true, false, S::setSmsCodeEnabled, S::isSmsCodeEnabled),
         Case("符号栏分类置底", true, false, S::setSymbolTabAtBottom, S::isSymbolTabAtBottom),
-        Case("不显示按键边框", true, false, S::setHideKeyBorders, S::isHideKeyBorders),
         Case("备份包含个人数据", true, false, BackupChoices::setIncludePersonal, BackupChoices::includePersonal),
     )
 
@@ -101,7 +102,7 @@ class SettingsRoundTripTest {
         changed.save(context)
         val read = KeyboardInputPreferences.read(context)
         // 玻璃、炫光、分体等由各自的设置函数保存，不经 save()；只比 save() 负责的字段。
-        assertEquals(changed, read.copy(frostedGlass = changed.frostedGlass, hideKeyBorders = changed.hideKeyBorders, keyGlowEnabled = changed.keyGlowEnabled,
+        assertEquals(changed, read.copy(frostedGlass = changed.frostedGlass, keyGlowEnabled = changed.keyGlowEnabled,
             keyAnimationEnabled = changed.keyAnimationEnabled, showPressBubble = changed.showPressBubble,
             splitKeyboardEnabled = changed.splitKeyboardEnabled, splitGapPortrait = changed.splitGapPortrait,
             splitGapLandscape = changed.splitGapLandscape, sideSymbols = changed.sideSymbols))

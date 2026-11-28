@@ -26,6 +26,9 @@ internal class PopupWindowPlacement(private val anchorView: View) {
     /** 上一次算出的位置（键盘窗口坐标，未补差值）。 */
     private var placed: IntOffset? = null
 
+    /** 本次定位是否已经贴边裁切（贴边时系统可能进一步限位，不把合法贴边当成窗口原点偏移）。 */
+    var clamped: Boolean = false
+
     /** 在 PopupPositionProvider 里调用：记下算出的位置，返回补过差值的窗口位置。读的是快照状态，差值变了浮窗跟着重摆。 */
     fun place(position: IntOffset): IntOffset {
         placed = position
@@ -77,8 +80,11 @@ internal fun VerifyPopupWindowPlacement(placement: PopupWindowPlacement) {
             // 系统挪窗口要过几帧才生效：等位置连着几帧不变再量，不拿还没摆好的位置去补。
             val actual = popupView.settledScreenLocation() ?: return@LaunchedEffect
             val expected = placement.expectedOnScreen() ?: return@LaunchedEffect
+            if (placement.clamped) return@LaunchedEffect
+            if (expected.y < 0 && actual.y >= 0) return@LaunchedEffect
             val current = PopupWindowCorrection.offsetFor(origin)
             val next = popupWindowCorrection(expected, actual, current) ?: return@LaunchedEffect
+            if (abs(next.y) > 2000 || abs(next.x) > 2000) return@LaunchedEffect
             logPopupMismatch(expected, actual, current, origin)
             if (attempt == 0) PopupWindowCorrection.set(origin, next)
             else { PopupWindowCorrection.set(origin, start); return@LaunchedEffect }

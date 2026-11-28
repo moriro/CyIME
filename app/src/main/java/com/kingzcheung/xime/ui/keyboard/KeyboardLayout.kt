@@ -581,6 +581,14 @@ fun KeyboardLayout(
     fun processSwipeState(state: SwipeState, bounds: Rect) {
         // 按键和键盘都按这一刻的位置算，见 [LiveBounds]。
         val origin = liveKeyboardBounds.current(keyboardBounds, "keyboard")
+        val gestureActive = state.isSwiping || state.isLongPress || state.isPressed
+        if (gestureActive && (bounds.width <= 0f || bounds.height <= 0f || origin.width <= 0f || origin.height <= 0f)) {
+            return
+        }
+        val relTop = bounds.top - origin.top
+        if (gestureActive && (relTop < -origin.height || relTop > origin.height * 1.5f)) {
+            return
+        }
         val newState = if (state.isSwipeDown && state.swipeText != null) {
             state.copy(charInfos = SubcharHelper.parseSwipeDownText(state.swipeText))
         } else {
@@ -590,7 +598,7 @@ fun KeyboardLayout(
             newState,
             Rect(
                 left = bounds.left - origin.left,
-                top = bounds.top - origin.top,
+                top = relTop,
                 right = bounds.right - origin.left,
                 bottom = bounds.bottom - origin.top
             )
@@ -1733,6 +1741,7 @@ fun KeyboardRowWithConfig(
     val rowGap = homeRow.gap.dp
     val rowEndInset = homeRow.endInset.dp
     val letterGeometry = LocalLetterGeometry.current
+    val rowInputActions = LocalKeyboardInputActions.current
     Row(
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -1759,6 +1768,8 @@ fun KeyboardRowWithConfig(
             val longPressConfig = KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.longPress
             val accentLetters = KeysConfigHelper.longPressLetters(isAsciiMode)
             val customLongPress = KeysConfigHelper.getCustomLongPressSymbols(key, isAsciiMode)
+            val customLeft = KeysConfigHelper.getCustomLeftSymbol(key, isAsciiMode)
+            val customRight = KeysConfigHelper.getCustomRightSymbol(key, isAsciiMode)
             val resolvedLongPress = resolveLetterLongPress(
                 key = key,
                 longPressConfig = longPressConfig,
@@ -1829,12 +1840,36 @@ fun KeyboardRowWithConfig(
                 ),
                 swipeText = swipeUpText,
                 symbolInputText = symbolInputValue(swipeUpCommitValue, swipeUpAction)
-                    .takeUnless { longPressLabels != null && accentLetters.isNotEmpty() },
+                    .takeUnless { longPressLabels != null && accentLetters.isNotEmpty() && customLongPress.isEmpty() },
                 symbolInputDownText = symbolInputValue(swipeDownLabel, swipeDownAction),
                 swipeDownText = swipeDownBubbleText,
                 swipeUpKeyLabel = swipeUpKeyLabel,
                 swipeDownKeyLabel = boundDownLabel?.takeIf { swipeDownHintsEnabled }
                     ?: if ((swipeDownDisplay == DisplayMode.KEY || swipeDownDisplay == DisplayMode.BOTH) && swipeDownHintsEnabled) swipeDownLabel else null,
+                swipeLeftText = customLeft,
+                onSwipeLeft = customLeft?.let { token ->
+                    {
+                        val act = com.kingzcheung.xime.settings.KeySymbolConfigCodec.actionIdOf(token)
+                        if (act != null && rowInputActions.onLetterSwipeAction != null) {
+                            rowInputActions.onLetterSwipeAction.invoke(act)
+                        } else {
+                            (onCommitText ?: onKeyPress)(token)
+                        }
+                        Unit
+                    }
+                },
+                swipeRightText = customRight,
+                onSwipeRight = customRight?.let { token ->
+                    {
+                        val act = com.kingzcheung.xime.settings.KeySymbolConfigCodec.actionIdOf(token)
+                        if (act != null && rowInputActions.onLetterSwipeAction != null) {
+                            rowInputActions.onLetterSwipeAction.invoke(act)
+                        } else {
+                            (onCommitText ?: onKeyPress)(token)
+                        }
+                        Unit
+                    }
+                },
                 onSwipe = if (swipeUpCommitValue != null && swipeUpAction != GestureAction.NONE) { {
                     if (swipeUpAction == null || swipeUpAction == GestureAction.COMMIT) {
                         (onCommitText ?: onKeyPress)(swipeUpCommitValue)
@@ -1944,8 +1979,6 @@ internal fun ShiftCapsKeyButton(
             alpha = color.alpha)
     }
 
-    val hideBorders = LocalKeyboardInputPreferences.current.hideKeyBorders
-    val borderlessShift = hideBorders && shiftMode == ShiftMode.OFF && !isPressed
     val colors = shiftKeyColors(backgroundColor, iconColor, accentColor, panelColor,
         frostedGlass, shiftMode, isPressed,
         legacyStateColor = if (isPressed) darkenColor(backgroundColor, 0.1f)
@@ -1953,8 +1986,7 @@ internal fun ShiftCapsKeyButton(
         else if (shiftMode == ShiftMode.SINGLE) darkenColor(backgroundColor, 0.1f)
         else backgroundColor,
         opacityScale = glassFunctionKeyScale(backgroundColor),
-        functionDepth = glassFunctionKeyDepth(backgroundColor),
-        hideBorders = hideBorders)
+        functionDepth = glassFunctionKeyDepth(backgroundColor))
 
     Box(
         modifier = modifier
@@ -2052,8 +2084,7 @@ internal fun ShiftCapsKeyButton(
             // 键缝动效：Shift 自己按下不画线，只登记位置，大写出现时从它扩开。
             .then(keyGapLightSource(GapLightKind.NONE, caseAnchor = true))
             .then(
-                if (borderlessShift) Modifier.clip(keyClipShape).background(colors.background)
-                else if (liquidCap) Modifier.liquidGlassCap(shadowModifier.clip(keyClipShape).background(colors.background), keyCornerRadius)
+                if (liquidCap) Modifier.liquidGlassCap(shadowModifier.clip(keyClipShape).background(colors.background), keyCornerRadius)
                 else (if (honeycombEdge != null) Modifier.honeycombCap() else shadowModifier)
                     .clip(keyClipShape)
                     .background(colors.background).visualMaterial(VisualStyles.current, keyCornerRadius, com.kingzcheung.xime.ui.theme.MaterialLevel.RAISED)
@@ -2176,6 +2207,8 @@ fun CompactKeyboardRowWithConfig(
             val longPressConfig = KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.longPress
             val accentLetters = KeysConfigHelper.longPressLetters(isAsciiMode)
             val customLongPress = KeysConfigHelper.getCustomLongPressSymbols(key, isAsciiMode)
+            val customLeft = KeysConfigHelper.getCustomLeftSymbol(key, isAsciiMode)
+            val customRight = KeysConfigHelper.getCustomRightSymbol(key, isAsciiMode)
             val resolvedLongPress = resolveLetterLongPress(
                 key = key,
                 longPressConfig = longPressConfig,
