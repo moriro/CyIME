@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.twotone.Backup
+import androidx.compose.material.icons.twotone.Description
 import androidx.compose.material.icons.twotone.Speed
+import androidx.compose.material.icons.twotone.Storage
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -34,7 +36,7 @@ fun OtherSettingsContent(onBack: () -> Unit, onNavigateToRoute: (String) -> Unit
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.item_other_title)) },
+                title = { Text("维护") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -55,7 +57,7 @@ fun OtherSettingsContent(onBack: () -> Unit, onNavigateToRoute: (String) -> Unit
                 .settingsVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            SettingsSection(title = stringResource(R.string.section_system), searchKey = "其他设置", content = {
+            SettingsSection(title = "维护", searchKey = "其他设置", content = {
                 SettingsItem(
                     icon = Icons.TwoTone.Backup,
                     title = stringResource(R.string.item_backup_title), searchKey = "备份与恢复",
@@ -73,6 +75,30 @@ fun OtherSettingsContent(onBack: () -> Unit, onNavigateToRoute: (String) -> Unit
                     title = stringResource(R.string.item_performance_title), searchKey = "性能与省电",
                     subtitle = stringResource(R.string.item_performance_summary),
                     onClick = { onNavigateToRoute(SettingsRoutes.Performance) },
+                    showArrow = true
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 56.dp),
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+                SettingsItem(
+                    icon = Icons.TwoTone.Storage,
+                    title = "存储空间", searchKey = "存储空间",
+                    subtitle = "查看模型、词库与缓存占用",
+                    onClick = { onNavigateToRoute(SettingsRoutes.StorageSpace) },
+                    showArrow = true
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 56.dp),
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+                SettingsItem(
+                    icon = Icons.TwoTone.Description,
+                    title = "运行日志", searchKey = "日志",
+                    subtitle = "查看或导出诊断日志",
+                    onClick = { onNavigateToRoute(SettingsRoutes.LogViewer) },
                     showArrow = true
                 )
                 // 界面语言：默认跟随系统；选英文时设置各页按 assets/i18n/en.tsv 显示英文。

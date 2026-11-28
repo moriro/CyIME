@@ -155,9 +155,8 @@ internal fun KeyboardSettingsScaffold(
     var selected by remember(context) { mutableStateOf(isCyimeSelected(context)) }
     var enabled by remember(context) { mutableStateOf(false) }
     var editor by remember { mutableStateOf<StylePreviewEditor?>(null) }
-    // 进页面不自动弹键盘（11-01「进个页面就弹出键盘 什么设置都看不到」）：点「显示键盘」才弹，
-    // 或在尺寸／排列页点「调整尺寸」「编辑排列」时打开对应面板。
-    var autoShow by rememberSaveable { mutableStateOf(false) }
+    // 进一般设置页不自动弹键盘；进「调整尺寸」「工具栏排列」（editPanel != null）直接弹出对应面板，不用再点一下。
+    var autoShow by rememberSaveable(editPanel) { mutableStateOf(editPanel != null) }
     // 试打框：半透明盖在设置页上，真实输入框接收键盘输入（11-01：预览键盘点不了，改成能直接打字）。
     var typing by remember { mutableStateOf(false) }
     if (preview) {
@@ -174,9 +173,9 @@ internal fun KeyboardSettingsScaffold(
             refresh()
             onDispose { context.contentResolver.unregisterContentObserver(observer) }
         }
-        LaunchedEffect(editor, selected, example, typing) {
+        LaunchedEffect(editor, selected, example, typing, editPanel, autoShow) {
             if (typing) return@LaunchedEffect
-            if (selected && autoShow) editor?.showPreview(example = example) else editor?.hidePreview()
+            if (selected && autoShow) editor?.showPreview(tool = editPanel, example = example) else editor?.hidePreview()
         }
         // 点了只读预览键盘：直接进试打框。
         val typingRequested = KeyboardPanelLaunch.typingRequested

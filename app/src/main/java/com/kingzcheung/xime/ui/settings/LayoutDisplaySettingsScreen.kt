@@ -133,6 +133,9 @@ private fun LayoutDisplayPage(
                     SettingsItem(Icons.TwoTone.DashboardCustomize, "布局管理", "选择切换栏里的布局，编辑自定义布局",
                         onClick = { context.startActivity(android.content.Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java)) },
                         showArrow = true)
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SettingsItem(Icons.TwoTone.Keyboard, "物理键盘", "实体键盘快捷键、候选跟随与游戏直通",
+                        onClick = { onOpenLayout(SettingsRoutes.HardwareKeyboard) }, showArrow = true)
                 })
             }
             if (page == "bottom_gap") item {
@@ -140,11 +143,14 @@ private fun LayoutDisplayPage(
             }
             if (page == null) item {
                 SettingsSection(title = "布局与滑行", content = {
-                    SettingsItem(Icons.TwoTone.Keyboard, "键盘布局", "26 键、九键与 14 键、布局管理",
+                    SettingsItem(Icons.TwoTone.Keyboard, "键盘布局", "26 键、九键与 14 键、布局管理与物理键盘",
                         onClick = { openPage("keyboard_layouts") }, showArrow = true)
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     SettingsItem(Icons.TwoTone.Gesture, LayoutInputCategory.Glide.title, LayoutInputCategory.Glide.description,
                         onClick = { onOpenLayout(LayoutInputCategory.Glide.route) }, showArrow = true)
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    SettingsItem(Icons.TwoTone.FormatListNumbered, "候选词", "候选栏样式、注释、按钮与编码显示",
+                        onClick = { openPage("candidates") }, showArrow = true)
                 })
             }
             if (page == null) item {

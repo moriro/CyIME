@@ -142,22 +142,22 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         SettingsSearchEntry(title, path, target, keywords, anchor = null)
     listOf(
         // 首页入口（整页）
-        page("语言与方案", input, "languages", "语言 输入方案 键盘布局 切换方式 双拼 五笔 形码 笔画 仓颉 速成 注音 大千 日语 英语 九键 26键 14键 语言管理 中文 日文 英文 拼音 导入方案的语言 未标注语言 方案语言"),
-        page("布局与手势", input, layoutIndex, "键盘布局 布局 手势 26键 九键 14键 布局与显示 自定义布局 分体 符号键盘"),
+        page("语言与方案", input, "languages", "语言方案 语言 输入方案 键盘布局 添加键盘 切换方式 双拼 五笔 形码 笔画 仓颉 速成 注音 大千 日语 英语 九键 26键 14键 语言管理 中文 日文 英文 拼音 导入方案的语言 未标注语言 方案语言 重新部署"),
+        page("布局与手势", input, layoutIndex, "布局手势 键盘布局 布局 手势 26键 九键 14键 布局与显示 自定义布局 分体 符号键盘"),
         page("键盘手势", input, gesturePage, "按键与手势 手势 角标 光标 空格 长按 上滑 下滑 滑动"),
         page("按键扩展", input, SEARCH_TARGET_KEY_EXTENSION, "按键符号 角标 符号编辑 字母键符号 上下角标 下滑符号 长按更多符号 长按符号 编辑 代码编辑 预设方案 gboard 14键符号 自定义布局符号 侧栏 笔画 短语 常用符号栏 手写符号 数字行 数字侧栏 滑动动作 zxcv"),
         page("按键技巧", gestures, layoutPage("key_tips"), "技巧 说明 教程 帮助 Shift Ctrl 大写 锁定 快捷键 复制 粘贴 隐藏 功能 拖动 九键 数字键"),
         page("物理键盘", input, SettingsRoutes.HardwareKeyboard, "实体键盘 蓝牙键盘 外接键盘 硬键盘 语言切换快捷键 候选跟随 浮条 浮窗"),
-        page("主题与外观", look, SettingsRoutes.Theme, "主题 皮肤 颜色 配色 深色 浅色 夜间 玻璃 背景 外观 视觉样式 定制"),
+        page("主题与外观", look, SettingsRoutes.Theme, "主题外观 主题 皮肤 颜色 配色 深色 浅色 夜间 玻璃 背景 外观 视觉样式 定制"),
         page("候选词", look, candidatePage, "候选 候选栏 字号 候选注释 每页候选数"),
-        page("按键效果", look, SettingsRoutes.KeyEffect, "按键音 声音 音效 振动 震动 反馈 发光 动画 炫光"),
+        page("按键效果", look, SettingsRoutes.KeyEffect, "效果偏好 按键音 声音 音效 振动 震动 反馈 发光 动画 炫光"),
         page("词库", smart, SettingsRoutes.Dictionary, "我的短语 导入的词库 分类词库 删掉的候选 查词 个人词库 用户词 自定义短语 方案词库 词典 词库管理 导入词库"),
-        page("智能联想", smart, SettingsRoutes.SmartPrediction, "联想 预测 个人学习 模型增强 下一个词"),
+        page("智能联想", smart, SettingsRoutes.SmartPrediction, "LLM 联想 预测 个人学习 模型增强 下一个词"),
         page("语音转文本", smart, SettingsRoutes.SpeechToText, "语音 识别 麦克风 说话 听写 在线 本地 语音输入 开关 字幕 语音在哪 语音输入在哪 怎么说话"),
         page("手写", smart, SettingsRoutes.Handwriting, "手写 写字 笔迹 公式 手写模型"),
         page("剪贴板", system, SettingsRoutes.ClipboardPanel, "剪贴板 剪贴板面板 剪贴板与同步 菜单 更多 设置 面板 验证码 短信 复制"),
-        page("扩展", system, SettingsRoutes.Market, "下载 输入方案 模型 插件 商店 扩展商店"),
-        page("其他设置", system, SettingsRoutes.Other, "其他 更多 备份 性能 省电 界面语言 显示语言 Language"),
+        page("扩展", system, SettingsRoutes.Market, "插件 下载 输入方案 模型 商店 扩展商店"),
+        page("其他设置", system, SettingsRoutes.Other, "维护 其他 更多 备份 性能 省电 界面语言 显示语言 Language 存储空间 运行日志"),
         page("备份与恢复", other, SettingsRoutes.Backup, "备份 恢复 导出 导入 本地备份 换机 迁移"),
         page("性能与省电", other, SettingsRoutes.Performance, "性能 省电 内存 卡顿 高配 中配 低配 自动 动效 炫光 语音常驻 释放 SenseVoice Paraformer"),
         page("按设备推荐配置", "配置选择", SettingsRoutes.SetupGuide, "推荐 自动 检测 手机 平板 配置 引导 向导 不会设置 不懂 省空间 删模型 体积 太大 占空间 语音模型 九键模型 怎么选 打字习惯 全拼 双拼 小鹤 自然码 微软双拼 五笔 模糊音 平翘舌 前后鼻音 字幕 桌面图标"),
@@ -182,6 +182,8 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         page("中文输入", languages, chinese, "中文 拼音 繁体 生僻字 日文汉字 韩文汉字 粤语字 时间日期 表情 符号名 希腊字母 纠错 模糊音 候选"),
         page("英文输入", languages, english, "英文 英语 网址 邮箱 自动空格 空格 邮箱后缀 西班牙语"),
         SettingsSearchEntry("导入方案", languages, "languages", "导入 导入方案 rime 方案文件 压缩包 zip yaml 外部方案 第三方方案 自定义方案 万象 雾凇 白霜 怎么导入 导入在哪"),
+        page("RIME 配置文件", languages, SettingsRoutes.RimeFileBrowser, "rime 配置文件 yaml 文件管理 编辑配置 custom.yaml default.yaml"),
+        SettingsSearchEntry("重新部署", languages, "languages", "重新部署 部署 rime 编译 刷新方案 生效"),
         page("已安装的方案", languages, SettingsRoutes.Schema, "下载 导入 启停 方案 部署 输入资源 排序 方案资源 启用14键 中文14键"),
         page("双拼方案", languages, SettingsRoutes.DoublePinyin, "双拼 自定义双拼 首道双拼 小鹤双拼 自然码 智能ABC 拼音加加 微软双拼 分号 九键双拼 14键双拼 键位 韵母 零声母 新建 编辑 小鹤14 小鹤14键 双拼14键"),
         SettingsSearchEntry("双拼键位提示", theme, SettingsRoutes.Theme, "双拼 键位 提示 键位图 记不住 韵母 声母 显示 键盘上 主题 双拼主题 小鹤 自然码 角标 一起显示 和角标一起显示", section = "角标与气泡"),
@@ -259,8 +261,6 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         SettingsSearchEntry("按键角标的符号和数字", gestures, gesturePage, "手势 手势方案 角标 上下拂动输入 十字拂动输入 拂动输入 滑动输入 长按输入 符号 数字 上拂 下拂 左拂 右拂 输入方式 长按气泡 滑行输入"),
         SettingsSearchEntry("长按触发时间", effect, SettingsRoutes.KeyEffect, "长按 时间 时长 触发 气泡 秒", section = "灵敏度与时长"),
         SettingsSearchEntry("长按弹出字母气泡", gestures, gesturePage, "长按 字母 大写 小写 音调 气泡 弹出 拼音声调 九键 字母键长按弹出大小写 字母菜单", section = "按键角标的符号和数字"),
-        SettingsSearchEntry("拂动反转", gestures, gesturePage, "反转 反转上下滑方向 方向 上拂 下拂 上滑 下滑 上拉 下拉 删除键 清空 撤销"),
-        SettingsSearchEntry("拂动方向修正", gestures, gesturePage, "拂动 方向 修正 上拂 下拂 上角标 下角标 自然方向"),
         SettingsSearchEntry("左右滑动删除", gestures, gesturePage, "删除键 左滑 右滑 滑动删除 按距离 向后删 Delete 光标后 连删 长按 误触 撤回 恢复", section = "删除键"),
         SettingsSearchEntry("长按删除速度", effect, SettingsRoutes.KeyEffect, "删除键 长按 按住 连删 连续删除 速度 快慢 振动 震动 退格 回删", section = "灵敏度与时长"),
         SettingsSearchEntry("删除键单独反向", gestures, gesturePage, "删除键 反向 反转 对调 上滑 下滑 清空 撤回 撤销 方向", section = "删除键"),
@@ -485,9 +485,9 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         // 入口在首页「智能」组最后一行（带开关，关了统计也在），标题栏右边的小字只在开着时显示。
         page("打字统计", smart, SettingsRoutes.TypingStats, "统计 字数 打字速度 码长 纠错 按错 首选率 称号 输入统计"),
     ).filter {
-        // Developer-only tools (handwriting training, speech tuning recordings, raw Rime file manager)
+        // Developer-only tools (handwriting training, speech tuning recordings)
         // are hidden in public, elder and friend packages.
-        (it.target !in setOf(SettingsRoutes.HandwritingTraining, SettingsRoutes.RimeFileBrowser) &&
+        (it.target != SettingsRoutes.HandwritingTraining &&
             it.title != "保存语音调优录音") || com.kingzcheung.xime.BuildConfig.DEV_TOOLS || com.kingzcheung.xime.BuildConfig.DEBUG
     }.filter {
         it.target != SettingsRoutes.HandwritingContribute ||

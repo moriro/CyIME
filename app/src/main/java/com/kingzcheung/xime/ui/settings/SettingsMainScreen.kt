@@ -192,10 +192,10 @@ fun SettingsMainContent(
                 }
             }
             item {
-                SettingsSection(title = stringResource(R.string.section_setup), searchKey = "配置选择", content = {
+                SettingsSection(title = "这里开始", searchKey = "配置选择", content = {
                     SettingsItem(
                         icon = Icons.TwoTone.AppSettingsAlt,
-                        title = stringResource(R.string.item_enable_ime_title), searchKey = "启用输入法",
+                        title = "启用输入法", searchKey = "启用输入法",
                         subtitle = stringResource(R.string.item_enable_ime_summary),
                         status = if (entryStatus.imeEnabled) stringResource(R.string.status_set) else stringResource(R.string.status_not_set),
                         statusTone = if (entryStatus.imeEnabled) SettingsStatusTone.OK else SettingsStatusTone.WARNING,
@@ -211,12 +211,12 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.ToggleOn,
-                        title = stringResource(R.string.item_select_ime_title), searchKey = "选择输入法",
+                        title = "选择输入法", searchKey = "选择输入法",
                         subtitle = stringResource(R.string.item_select_ime_summary),
                         status = if (entryStatus.imeSelected) stringResource(R.string.status_set) else stringResource(R.string.status_not_set),
                         statusTone = if (entryStatus.imeSelected) SettingsStatusTone.OK else SettingsStatusTone.WARNING,
                         onClick = {
-                            val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) 
+                            val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
                                 as InputMethodManager
                             imm.showInputMethodPicker()
                         }
@@ -228,7 +228,7 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.Tune,
-                        title = stringResource(R.string.item_setup_guide_title), searchKey = "按设备推荐配置",
+                        title = "按推荐配置", searchKey = "按设备推荐配置",
                         subtitle = stringResource(R.string.item_setup_guide_summary),
                         onClick = { onNavigateToRoute(SettingsRoutes.SetupGuide) },
                         showArrow = true
@@ -236,11 +236,16 @@ fun SettingsMainContent(
                 })
             }
 
-            // 首页五组按用户 10-21 的分法：配置选择 / 输入 / 外观 / 智能 / 系统。
+            // 首页四组：这里开始 / 基本 / 辅助 / 其他
             item {
-                SettingsSection(title = stringResource(R.string.section_input), searchKey = "输入", content = {
-                    SettingsItem(icon = Icons.TwoTone.Language, title = stringResource(R.string.item_languages_title), searchKey = "语言与方案",
-                        subtitle = stringResource(R.string.item_languages_summary), onClick = onNavigateToLanguages, showArrow = true)
+                SettingsSection(title = "基本", searchKey = "基本", content = {
+                    SettingsItem(
+                        icon = Icons.TwoTone.Language,
+                        title = "语言方案", searchKey = "语言与方案",
+                        subtitle = "键盘语言、布局、导入方案、RIME 配置与部署",
+                        onClick = onNavigateToLanguages,
+                        showArrow = true
+                    )
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 56.dp),
                         thickness = 0.5.dp,
@@ -248,8 +253,8 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.Keyboard,
-                        title = "布局与手势", searchKey = "布局与手势",
-                        subtitle = "键盘布局、滑行、手势、尺寸、数字面板与短语",
+                        title = "布局手势", searchKey = "布局与手势",
+                        subtitle = "键盘布局、滑行、手势、尺寸、数字面板与候选",
                         onClick = onNavigateToLayoutDisplay,
                         showArrow = true
                     )
@@ -259,7 +264,7 @@ fun SettingsMainContent(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
                     SettingsItem(
-                        icon = androidx.compose.material.icons.Icons.TwoTone.EmojiSymbols,
+                        icon = Icons.TwoTone.EmojiSymbols,
                         title = "按键扩展", searchKey = "按键扩展",
                         subtitle = "四向拂动、长按符号、数字行、符号面板与预设方案",
                         onClick = {
@@ -273,19 +278,10 @@ fun SettingsMainContent(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
-                    SettingsItem(icon = Icons.TwoTone.KeyboardAlt, title = stringResource(R.string.item_hardware_title), searchKey = "物理键盘",
-                        subtitle = stringResource(R.string.item_hardware_summary), onClick = onNavigateToHardwareKeyboard,
-                        status = if (entryStatus.keyboardConnected) stringResource(R.string.status_connected) else stringResource(R.string.status_not_connected),
-                        statusTone = if (entryStatus.keyboardConnected) SettingsStatusTone.OK else SettingsStatusTone.NEUTRAL)
-                })
-            }
-
-            item {
-                SettingsSection(title = stringResource(R.string.section_look), searchKey = "外观", content = {
                     SettingsItem(
                         icon = Icons.TwoTone.Palette,
-                        title = stringResource(R.string.item_theme_title), searchKey = "主题与外观",
-                        subtitle = stringResource(R.string.item_theme_summary),
+                        title = "主题外观", searchKey = "主题与外观",
+                        subtitle = "配色、材质、字体、字号与透明度",
                         status = entryStatus.themeName,
                         onClick = onNavigateToTheme,
                         showArrow = true
@@ -296,21 +292,9 @@ fun SettingsMainContent(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
                     SettingsItem(
-                        icon = Icons.TwoTone.TableChart,
-                        title = stringResource(R.string.item_candidates_title), searchKey = "候选词",
-                        subtitle = stringResource(R.string.item_candidates_summary),
-                        onClick = { onNavigateToRoute("${SettingsRoutes.LayoutDisplay}?page=candidates") },
-                        showArrow = true
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsItem(
                         icon = Icons.TwoTone.Vibration,
-                        title = stringResource(R.string.item_key_effect_title), searchKey = "按键效果",
-                        subtitle = stringResource(R.string.item_key_effect_summary),
+                        title = "效果偏好", searchKey = "按键效果",
+                        subtitle = "按键音效、振动、灵敏度与时长",
                         onClick = onNavigateToKeyEffect,
                         showArrow = true
                     )
@@ -318,11 +302,11 @@ fun SettingsMainContent(
             }
 
             item {
-                SettingsSection(title = stringResource(R.string.section_smart), searchKey = "智能", content = {
+                SettingsSection(title = "辅助", searchKey = "辅助", content = {
                     SettingsItem(
                         icon = Icons.AutoMirrored.TwoTone.MenuBook,
-                        title = stringResource(R.string.item_dictionary_title), searchKey = "词库",
-                        subtitle = stringResource(R.string.item_dictionary_summary),
+                        title = "词库", searchKey = "词库",
+                        subtitle = "短语、导入词库、热字串、删掉的候选与查词",
                         onClick = onNavigateToDictionary,
                         showArrow = true
                     )
@@ -331,11 +315,17 @@ fun SettingsMainContent(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
+                    TypingStatsSmartRow { onNavigateToRoute(SettingsRoutes.TypingStats) }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 56.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
                     SettingsItem(
-                        icon = Icons.TwoTone.AutoAwesome,
-                        title = stringResource(R.string.item_prediction_title), searchKey = "智能联想",
-                        subtitle = stringResource(R.string.item_prediction_summary),
-                        onClick = onNavigateToSmartPrediction,
+                        icon = Icons.TwoTone.ContentPaste,
+                        title = "剪贴板", searchKey = "剪贴板",
+                        subtitle = stringResource(R.string.item_clipboard_summary),
+                        onClick = onNavigateToClipboard,
                         showArrow = true
                     )
                     HorizontalDivider(
@@ -343,11 +333,10 @@ fun SettingsMainContent(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
-                    // 首页这一行右边就是语音开关，点开关直接开关语音，点行进语音页（用户 10-20 要求恢复）。
                     var sttEnabled by remember(entryStatus.sttEnabled) { mutableStateOf(entryStatus.sttEnabled) }
                     SettingsToggleItem(
                         icon = Icons.TwoTone.GraphicEq,
-                        title = stringResource(R.string.item_speech_title), searchKey = "语音转文本",
+                        title = "语音", searchKey = "语音转文本",
                         subtitle = stringResource(R.string.item_speech_summary),
                         checked = sttEnabled,
                         showArrow = true,
@@ -364,7 +353,7 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.Draw,
-                        title = stringResource(R.string.item_handwriting_title), searchKey = "手写",
+                        title = "手写", searchKey = "手写",
                         subtitle = stringResource(R.string.item_handwriting_summary),
                         onClick = { onNavigateToRoute(SettingsRoutes.Handwriting) },
                         showArrow = true
@@ -374,28 +363,22 @@ fun SettingsMainContent(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
-                    TypingStatsSmartRow { onNavigateToRoute(SettingsRoutes.TypingStats) }
+                    SettingsItem(
+                        icon = Icons.TwoTone.AutoAwesome,
+                        title = "LLM", searchKey = "智能联想",
+                        subtitle = "智能联想、个人学习与模型增强",
+                        onClick = onNavigateToSmartPrediction,
+                        showArrow = true
+                    )
                 })
             }
 
             item {
-                SettingsSection(title = stringResource(R.string.section_system), searchKey = "系统", content = {
+                SettingsSection(title = "其他", searchKey = "其他", content = {
                     SettingsItem(
-                        icon = Icons.TwoTone.ContentPaste,
-                        title = stringResource(R.string.item_clipboard_title), searchKey = "剪贴板",
-                        subtitle = stringResource(R.string.item_clipboard_summary),
-                        onClick = onNavigateToClipboard,
-                        showArrow = true
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsItem(
-                        icon = Icons.TwoTone.Storefront,
-                        title = stringResource(R.string.item_extensions_title), searchKey = "扩展",
-                        subtitle = stringResource(R.string.item_extensions_summary),
+                        icon = Icons.TwoTone.Extension,
+                        title = "扩展", searchKey = "扩展",
+                        subtitle = "插件、输入方案与模型市场",
                         onClick = onNavigateToMarket,
                         showArrow = true
                     )
@@ -404,12 +387,22 @@ fun SettingsMainContent(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
-                    // 备份、性能与省电、界面语言收进「其他设置」（11-02「系统塞得太多了」）。
                     SettingsItem(
-                        icon = Icons.TwoTone.MoreHoriz,
-                        title = stringResource(R.string.item_other_title), searchKey = "其他设置",
-                        subtitle = stringResource(if (com.kingzcheung.xime.BuildConfig.DEV_TOOLS || com.kingzcheung.xime.BuildConfig.DEBUG)
-                            R.string.item_other_summary_with_language else R.string.item_other_summary),
+                        icon = Icons.TwoTone.CloudDownload,
+                        title = "贡献", searchKey = "贡献",
+                        subtitle = "词库、滑行轨迹与手写样本贡献",
+                        onClick = { onNavigateToRoute(SettingsRoutes.DictContribute) },
+                        showArrow = true
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 56.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    SettingsItem(
+                        icon = Icons.TwoTone.Build,
+                        title = "维护", searchKey = "其他设置",
+                        subtitle = "备份与恢复、性能与省电、存储与日志",
                         onClick = { onNavigateToRoute(SettingsRoutes.Other) },
                         showArrow = true
                     )
@@ -420,7 +413,7 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.Info,
-                        title = stringResource(R.string.item_about_title), searchKey = "关于 CyIME",
+                        title = "关于", searchKey = "关于 CyIME",
                         subtitle = stringResource(R.string.item_about_summary),
                         onClick = onNavigateToAbout,
                         showArrow = true
@@ -478,7 +471,7 @@ private fun TypingStatsSmartRow(onClick: () -> Unit) {
     }
     SettingsToggleItem(
         icon = Icons.TwoTone.QueryStats,
-        title = "打字统计", searchKey = "打字统计",
+        title = "统计", searchKey = "打字统计",
         subtitle = "只在本机记字数、速度和码长，不记内容",
         checked = enabled,
         showArrow = true,

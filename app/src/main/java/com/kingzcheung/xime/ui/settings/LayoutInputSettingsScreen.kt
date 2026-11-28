@@ -216,28 +216,33 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                 // 「键盘面板滑动光标」和滑行冲突：照常显示，被锁时置灰并写明被谁锁（见 InputGestureLocks）。
                 val glideLock = com.kingzcheung.xime.ui.keyboard.InputGestureLocks.lockFor(settings,
                     com.kingzcheung.xime.ui.keyboard.InputGestureLock.Option.GLIDE_TYPING, true)
+                fun withGlideToggle(updated: com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences, turningOn: Boolean): com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences =
+                    if (!turningOn) updated
+                    else com.kingzcheung.xime.ui.keyboard.InputGestureLocks
+                        .withSymbolInputMode(updated, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.LONG_PRESS)
+                        .copy(cornerSymbolInput = true, crossFlickInput = false, letterLongPressMenu = false)
                 SettingsSection(title = "布局", content = {
                     SettingsToggleItem(Icons.TwoTone.Gesture, "英文滑行",
-                        "在英文 26 键上划过字母输入整个单词",
+                        "在英文 26 键上划过字母输入整个单词；开启时自动切至「长按气泡」",
                         checked = settings.glideTyping, onCheckedChange = {
-                            settings = settings.copy(glideTyping = it); settings.save(context)
+                            settings = withGlideToggle(settings.copy(glideTyping = it), it); settings.save(context)
                         },
                         lockMessage = glideLock?.takeIf { !settings.glideTyping }?.message,
                         costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.GLIDE_TYPING)
                     HorizontalDivider()
                     SettingsToggleItem(Icons.TwoTone.Gesture, "中文滑行",
-                        "在全拼、双拼 26 键上划过拼音输入词语",
+                        "在全拼、双拼 26 键上划过拼音输入词语；开启时自动切至「长按气泡」",
                         checked = settings.chineseGlideTyping, onCheckedChange = {
-                            settings = settings.copy(chineseGlideTyping = it); settings.save(context)
+                            settings = withGlideToggle(settings.copy(chineseGlideTyping = it), it); settings.save(context)
                         },
                         lockMessage = glideLock?.takeIf { !settings.chineseGlideTyping }?.message,
                         costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.CHINESE_GLIDE)
                     ExternalGlideSchemeItems(settings) { settings = it; it.save(context) }
                     HorizontalDivider()
                     SettingsToggleItem(Icons.TwoTone.Gesture, "九键滑行",
-                        "在九键上一笔划过几个键输入词语，2～9 键的角标改为长按输入",
+                        "在九键上一笔划过几个键输入词语，开启时自动切至「长按气泡」",
                         checked = settings.t9GlideTyping, onCheckedChange = {
-                            settings = settings.copy(t9GlideTyping = it); settings.save(context)
+                            settings = withGlideToggle(settings.copy(t9GlideTyping = it), it); settings.save(context)
                         },
                         lockMessage = glideLock?.takeIf { !settings.t9GlideTyping }?.message,
                         costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.T9_GLIDE)

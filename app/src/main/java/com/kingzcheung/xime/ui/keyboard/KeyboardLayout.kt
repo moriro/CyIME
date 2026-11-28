@@ -965,14 +965,11 @@ fun KeyboardLayout(
                                 ) {
                                 segmentKeys.forEach { key ->
                                     // 「按键符号」给这个键设的上下滑动作（如 Z X C V 预设）：角标写动作名，动作由 SwipeableKeyButton 套用。
+                                    val row3InputActions = LocalKeyboardInputActions.current
                                     val (boundUpLabel, boundDownLabel) = letterSwipeCornerLabels(key)
                                     val rawSwipeUpLabel = boundUpLabel ?: KeysConfigHelper.getSwipeUpLabel(key, isAsciiMode)
-                                    val swipeUpText =
-                                        if (swipeUpHintsEnabled) rawSwipeUpLabel else null
                                     val swipeUpAction = KeysConfigHelper.getSwipeUpAction(key, isAsciiMode)
                                     val swipeUpDisplay = if (boundUpLabel != null) DisplayMode.BOTH else KeysConfigHelper.getSwipeUpDisplay(key, isAsciiMode)
-                                    val swipeUpKeyLabel =
-                                        if (swipeUpDisplay != DisplayMode.BUBBLE && swipeUpHintsEnabled) swipeUpText else ""
                                     val swipeUpCommitValue = KeysConfigHelper.getSwipeUpCommitValue(key, isAsciiMode)
                                     val swipeDownRaw =
                                         KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.swipeDown
@@ -986,6 +983,20 @@ fun KeyboardLayout(
                                         KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.longPress
                                     val accentLetters = KeysConfigHelper.longPressLetters(isAsciiMode)
                                     val customLongPress = KeysConfigHelper.getCustomLongPressSymbols(key, isAsciiMode)
+                                    val customLeft = KeysConfigHelper.getCustomLeftSymbol(key, isAsciiMode)
+                                    val customRight = KeysConfigHelper.getCustomRightSymbol(key, isAsciiMode)
+                                    val singleCornerMode = swipeUpHintsEnabled && !swipeDownHintsEnabled
+                                    val firstExtensionLabel = if (singleCornerMode) {
+                                        boundUpLabel
+                                            ?: customLeft?.takeIf { it.isNotEmpty() }
+                                            ?: rawSwipeUpLabel?.takeIf { it.isNotEmpty() }
+                                            ?: customRight?.takeIf { it.isNotEmpty() }
+                                            ?: swipeDownLabel?.takeIf { it.isNotEmpty() }
+                                            ?: customLongPress.firstOrNull()?.takeIf { it.isNotEmpty() }
+                                    } else rawSwipeUpLabel
+                                    val swipeUpText = if (swipeUpHintsEnabled) rawSwipeUpLabel else null
+                                    val swipeUpKeyLabel =
+                                        if (swipeUpDisplay != DisplayMode.BUBBLE && swipeUpHintsEnabled) firstExtensionLabel else ""
                                     val resolvedLongPress = resolveLetterLongPress(
                                         key = key,
                                         longPressConfig = longPressConfig,
@@ -1050,12 +1061,36 @@ fun KeyboardLayout(
                                             .testTag("qwerty-key:$key"),
                                         swipeText = swipeUpText,
                                         symbolInputText = symbolInputValue(swipeUpCommitValue, swipeUpAction)
-                    .takeUnless { longPressLabels != null && accentLetters.isNotEmpty() },
+                    .takeUnless { longPressLabels != null && accentLetters.isNotEmpty() && customLongPress.isEmpty() },
                                         symbolInputDownText = symbolInputValue(swipeDownLabel, swipeDownAction),
                                         swipeDownText = swipeDownBubbleText,
                                         swipeUpKeyLabel = swipeUpKeyLabel,
                                         swipeDownKeyLabel = boundDownLabel?.takeIf { swipeDownHintsEnabled }
                     ?: if ((swipeDownDisplay == DisplayMode.KEY || swipeDownDisplay == DisplayMode.BOTH) && swipeDownHintsEnabled) swipeDownLabel else null,
+                                        swipeLeftText = customLeft,
+                                        onSwipeLeft = customLeft?.let { token ->
+                                            {
+                                                val act = com.kingzcheung.xime.settings.KeySymbolConfigCodec.actionIdOf(token)
+                                                if (act != null && row3InputActions.onLetterSwipeAction != null) {
+                                                    row3InputActions.onLetterSwipeAction.invoke(act)
+                                                } else {
+                                                    (callbacks.onCommitExactText ?: onCommitText ?: onKeyPress)(token)
+                                                }
+                                                Unit
+                                            }
+                                        },
+                                        swipeRightText = customRight,
+                                        onSwipeRight = customRight?.let { token ->
+                                            {
+                                                val act = com.kingzcheung.xime.settings.KeySymbolConfigCodec.actionIdOf(token)
+                                                if (act != null && row3InputActions.onLetterSwipeAction != null) {
+                                                    row3InputActions.onLetterSwipeAction.invoke(act)
+                                                } else {
+                                                    (callbacks.onCommitExactText ?: onCommitText ?: onKeyPress)(token)
+                                                }
+                                                Unit
+                                            }
+                                        },
                                         onSwipe = if (swipeUpCommitValue != null && swipeUpAction != GestureAction.NONE) { {
                     if (swipeUpAction == null || swipeUpAction == GestureAction.COMMIT) {
                         (callbacks.onCommitExactText ?: onCommitText ?: onKeyPress)(swipeUpCommitValue)
@@ -1777,9 +1812,10 @@ fun KeyboardRowWithConfig(
                     ?: swipeDownLabel?.takeIf { it.isNotEmpty() }
                     ?: customLongPress.firstOrNull()?.takeIf { it.isNotEmpty() }
             } else rawSwipeUpLabel
-            val swipeUpText = if (swipeUpHintsEnabled) firstExtensionLabel else null
+            // swipeText 保持真正的上拂符号（用于十字轮盘与上拂提示），键帽角标才在单角标模式下显示首个扩展字符。
+            val swipeUpText = if (swipeUpHintsEnabled) rawSwipeUpLabel else null
             val swipeUpKeyLabel =
-                if (swipeUpDisplay != DisplayMode.BUBBLE && swipeUpHintsEnabled) swipeUpText else ""
+                if (swipeUpDisplay != DisplayMode.BUBBLE && swipeUpHintsEnabled) firstExtensionLabel else ""
             val resolvedLongPress = resolveLetterLongPress(
                 key = key,
                 longPressConfig = longPressConfig,
@@ -2142,10 +2178,14 @@ fun SwipeableKeyButtonLandscape(
     symbolInputText: String? = null,
     symbolInputDownText: String? = null,
     swipeDownText: String? = null,
+    swipeLeftText: String? = null,
+    swipeRightText: String? = null,
     swipeUpKeyLabel: String? = null,
     swipeDownKeyLabel: String? = null,
     onSwipe: ((String) -> Unit)? = null,
     onSwipeDown: ((String) -> Unit)? = null,
+    onSwipeLeft: (() -> Unit)? = null,
+    onSwipeRight: (() -> Unit)? = null,
     onPress: (() -> Unit)? = null,
     onRelease: (() -> Unit)? = null,
     onLongPressSelect: ((String) -> Unit)? = null,
@@ -2163,9 +2203,11 @@ fun SwipeableKeyButtonLandscape(
     SwipeableKeyButton(text = text, onClick = onClick, letterGroup = letterGroup, onLetterSelection = onLetterSelection, backgroundColor = backgroundColor,
         followSymbolSwipeDirection = true,
         textColor = textColor, modifier = modifier, swipeText = swipeText, swipeDownText = swipeDownText,
+        swipeLeftText = swipeLeftText, swipeRightText = swipeRightText,
         symbolInputText = symbolInputText, symbolInputDownText = symbolInputDownText,
         swipeUpKeyLabel = swipeUpKeyLabel, swipeDownKeyLabel = swipeDownKeyLabel,
-        onSwipe = onSwipe, onSwipeDown = onSwipeDown, onPress = onPress, onRelease = onRelease,
+        onSwipe = onSwipe, onSwipeDown = onSwipeDown, onSwipeLeft = onSwipeLeft, onSwipeRight = onSwipeRight,
+        onPress = onPress, onRelease = onRelease,
         onLongPressSelect = onLongPressSelect, longPressItems = longPressItems, longPressCenterItems = longPressCenterItems,
         customLongPressSymbols = customLongPressSymbols,
         fontSize = if (fontSize == TextUnit.Unspecified) 14.sp else fontSize, swipeFontSize = swipeFontSize,
@@ -2190,6 +2232,7 @@ fun CompactKeyboardRowWithConfig(
     onSwipeStateChange: ((SwipeState, Rect) -> Unit)? = null,
     configVersion: Int = 0,
 ) {
+    val rowInputActions = LocalKeyboardInputActions.current
     Row(
         modifier = modifier
             .fillMaxSize(),
@@ -2201,8 +2244,6 @@ fun CompactKeyboardRowWithConfig(
             val swipeUpText = if (swipeUpHintsEnabled) rawSwipeUpLabel else null
             val swipeUpAction = KeysConfigHelper.getSwipeUpAction(key, isAsciiMode)
             val swipeUpDisplay = if (boundUpLabel != null) DisplayMode.BOTH else KeysConfigHelper.getSwipeUpDisplay(key, isAsciiMode)
-            val swipeUpKeyLabel =
-                if (swipeUpDisplay != DisplayMode.BUBBLE && swipeUpHintsEnabled) swipeUpText else ""
             val swipeUpCommitValue = KeysConfigHelper.getSwipeUpCommitValue(key, isAsciiMode)
             val swipeDownRaw = KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.swipeDown
             val swipeDownLabel = swipeDownRaw?.label?.takeIf { it.isNotEmpty() }
@@ -2219,6 +2260,17 @@ fun CompactKeyboardRowWithConfig(
             val customLongPress = KeysConfigHelper.getCustomLongPressSymbols(key, isAsciiMode)
             val customLeft = KeysConfigHelper.getCustomLeftSymbol(key, isAsciiMode)
             val customRight = KeysConfigHelper.getCustomRightSymbol(key, isAsciiMode)
+            val singleCornerMode = swipeUpHintsEnabled && !swipeDownHintsEnabled
+            val firstExtensionLabel = if (singleCornerMode) {
+                boundUpLabel
+                    ?: customLeft?.takeIf { it.isNotEmpty() }
+                    ?: rawSwipeUpLabel?.takeIf { it.isNotEmpty() }
+                    ?: customRight?.takeIf { it.isNotEmpty() }
+                    ?: swipeDownLabel?.takeIf { it.isNotEmpty() }
+                    ?: customLongPress.firstOrNull()?.takeIf { it.isNotEmpty() }
+            } else rawSwipeUpLabel
+            val swipeUpKeyLabel =
+                if (swipeUpDisplay != DisplayMode.BUBBLE && swipeUpHintsEnabled) firstExtensionLabel else ""
             val resolvedLongPress = resolveLetterLongPress(
                 key = key,
                 longPressConfig = longPressConfig,
@@ -2278,9 +2330,11 @@ fun CompactKeyboardRowWithConfig(
                     ?: if (LocalCustomLayout.current != null) key.length.toFloat() else 1f),
                 swipeText = swipeUpText,
                 symbolInputText = symbolInputValue(swipeUpCommitValue, swipeUpAction)
-                    .takeUnless { longPressLabels != null && accentLetters.isNotEmpty() },
+                    .takeUnless { longPressLabels != null && accentLetters.isNotEmpty() && customLongPress.isEmpty() },
                 symbolInputDownText = symbolInputValue(swipeDownLabel, swipeDownAction),
                 swipeDownText = swipeDownBubbleText,
+                swipeLeftText = customLeft,
+                swipeRightText = customRight,
                 swipeUpKeyLabel = swipeUpKeyLabel,
                 swipeDownKeyLabel = swipeDownKeyLabel,
                 onSwipe = if (swipeUpCommitValue != null && swipeUpAction != GestureAction.NONE) { {
@@ -2292,6 +2346,28 @@ fun CompactKeyboardRowWithConfig(
                     Unit
                 } } else null,
                 onSwipeDown = compactOnSwipeDown,
+                onSwipeLeft = customLeft?.let { token ->
+                    {
+                        val act = com.kingzcheung.xime.settings.KeySymbolConfigCodec.actionIdOf(token)
+                        if (act != null && rowInputActions.onLetterSwipeAction != null) {
+                            rowInputActions.onLetterSwipeAction.invoke(act)
+                        } else {
+                            (onCommitText ?: onKeyPress)(token)
+                        }
+                        Unit
+                    }
+                },
+                onSwipeRight = customRight?.let { token ->
+                    {
+                        val act = com.kingzcheung.xime.settings.KeySymbolConfigCodec.actionIdOf(token)
+                        if (act != null && rowInputActions.onLetterSwipeAction != null) {
+                            rowInputActions.onLetterSwipeAction.invoke(act)
+                        } else {
+                            (onCommitText ?: onKeyPress)(token)
+                        }
+                        Unit
+                    }
+                },
                 onSwipeStateChange = onSwipeStateChange,
                 onPress = compactOnPress,
                 onRelease = compactOnRelease,

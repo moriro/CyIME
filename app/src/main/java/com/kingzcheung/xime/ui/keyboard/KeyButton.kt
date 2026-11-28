@@ -582,9 +582,10 @@ fun SwipeableKeyButton(
         inlineVerticalPreview = true,
         upText = upHint,
         downText = downHint,
-        upPreviewText = (swipeUpKeyLabel?.takeIf { it.isNotEmpty() } ?: upHint)
+        // 方向圆盘与上拂预览始终用真正的上拂符号（upHint），不混用单角标模式下借位显示的左拂字符。
+        upPreviewText = (upHint ?: swipeUpKeyLabel?.takeIf { it.isNotEmpty() })
             ?.let(com.kingzcheung.xime.settings.KeySymbolConfigCodec::displayLabel),
-        downPreviewText = (swipeDownKeyLabel?.takeIf { it.isNotEmpty() } ?: downHint)
+        downPreviewText = (downHint ?: swipeDownKeyLabel?.takeIf { it.isNotEmpty() })
             ?.let(com.kingzcheung.xime.settings.KeySymbolConfigCodec::displayLabel),
         onUp = keyOnSwipe,
         onDown = keyOnSwipeDown,

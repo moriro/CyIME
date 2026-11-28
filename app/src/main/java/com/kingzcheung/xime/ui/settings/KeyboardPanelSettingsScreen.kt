@@ -32,8 +32,8 @@ internal fun KeyboardPanelSettingsContent(panel: KeyboardPanelLaunch.Panel, onBa
         }
         Text(
             when (panel) {
-                KeyboardPanelLaunch.Panel.RESIZE -> "点「调整尺寸」后拖动边框，调好点「确认」。"
-                KeyboardPanelLaunch.Panel.ARRANGE -> "点「编辑排列」后拖动按钮，点勾号保存。"
+                KeyboardPanelLaunch.Panel.RESIZE -> "可直接拖动键盘边框调整尺寸与位置，调好点「确认」。"
+                KeyboardPanelLaunch.Panel.ARRANGE -> "可直接长按拖动工具栏与菜单按钮，排好点勾号保存。"
             },
             modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

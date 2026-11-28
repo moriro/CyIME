@@ -85,8 +85,8 @@ internal fun InputExperienceSettings(
             ) {
                 Text("手势", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    if (glideActive) "已开启「滑行输入」，当前仅可选「长按气泡」（关闭滑行后可切回拂动）。"
-                    else "与「滑行输入」冲突，开启「滑行输入」时仅可选「长按气泡」。",
+                    if (glideActive) "当前已开启「滑行输入」，已自动切换为「长按气泡」；改选拂动时会自动关闭滑行输入。"
+                    else "开启「滑行输入」时会自动切换至「长按气泡」。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -96,18 +96,30 @@ internal fun InputExperienceSettings(
                     Triple(2, "长按气泡", "长按弹出角标与扩展符号气泡"),
                 )
                 gestureOptions.forEach { (idx, label, desc) ->
-                    val optionEnabled = !glideActive || idx == 2
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(enabled = optionEnabled) {
+                            .clickable {
                                 val next = when (idx) {
                                     0 -> com.kingzcheung.xime.ui.keyboard.InputGestureLocks
                                         .withSymbolInputMode(settings, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.SWIPE_UP)
-                                        .copy(cornerSymbolInput = true, crossFlickInput = false, letterLongPressMenu = true)
+                                        .copy(
+                                            cornerSymbolInput = true,
+                                            crossFlickInput = false,
+                                            letterLongPressMenu = true,
+                                            glideTyping = false,
+                                            chineseGlideTyping = false,
+                                        )
                                     1 -> com.kingzcheung.xime.ui.keyboard.InputGestureLocks
                                         .withSymbolInputMode(settings, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.SWIPE_UP)
-                                        .copy(cornerSymbolInput = true, crossFlickInput = true, letterLongPressMenu = false, flickDirectionDisc = true)
+                                        .copy(
+                                            cornerSymbolInput = true,
+                                            crossFlickInput = true,
+                                            letterLongPressMenu = false,
+                                            flickDirectionDisc = true,
+                                            glideTyping = false,
+                                            chineseGlideTyping = false,
+                                        )
                                     else -> com.kingzcheung.xime.ui.keyboard.InputGestureLocks
                                         .withSymbolInputMode(settings, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.LONG_PRESS)
                                         .copy(cornerSymbolInput = true, crossFlickInput = false, letterLongPressMenu = false)
@@ -119,19 +131,11 @@ internal fun InputExperienceSettings(
                             .testTag("gesture-mode:$idx"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(selected = selectedMode == idx, onClick = null, enabled = optionEnabled)
+                        RadioButton(selected = selectedMode == idx, onClick = null)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = if (optionEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                            )
-                            Text(
-                                desc,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (optionEnabled) 1f else 0.5f),
-                            )
+                            Text(label, style = MaterialTheme.typography.bodyLarge)
+                            Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -159,39 +163,6 @@ internal fun InputExperienceSettings(
                         },
                     )
                 }
-            }
-            HorizontalDivider()
-            Row(
-                Modifier
-                    .settingsSearchAnchor("拂动反转", bleed = 16.dp, bleedVertical = 6.dp)
-                    .settingsSearchAnchor("反转上下滑方向", bleed = 16.dp, bleedVertical = 6.dp)
-                    .fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("拂动反转", style = MaterialTheme.typography.titleSmall)
-                    Text("对调上下拂动输出方向，删除键也随之反转", style = MaterialTheme.typography.bodySmall)
-                }
-                Switch(checked = settings.reverseSymbolSwipe,
-                    modifier = Modifier.testTag("reverse-symbol-swipe"), onCheckedChange = {
-                        settings = settings.copy(reverseSymbolSwipe = it); settings.save(context)
-                    })
-            }
-            HorizontalDivider()
-            Row(
-                Modifier
-                    .settingsSearchAnchor("拂动方向修正", bleed = 16.dp, bleedVertical = 6.dp)
-                    .fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("拂动方向修正", style = MaterialTheme.typography.titleSmall)
-                    Text("按角标位置定向：上方角标上拂输出，下方角标下拂输出", style = MaterialTheme.typography.bodySmall)
-                }
-                Switch(checked = settings.flickDirectionFix,
-                    modifier = Modifier.testTag("flick-direction-fix"), onCheckedChange = {
-                        settings = settings.copy(flickDirectionFix = it); settings.save(context)
-                    })
             }
             }
             if (InputExperiencePart.DELETE in parts) {
