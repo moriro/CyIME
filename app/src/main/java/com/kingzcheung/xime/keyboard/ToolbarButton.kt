@@ -2,6 +2,8 @@ package com.kingzcheung.xime.keyboard
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.twotone.Assignment
+import androidx.compose.material.icons.automirrored.twotone.Redo
+import androidx.compose.material.icons.automirrored.twotone.Undo
 import androidx.compose.material.icons.twotone.EmojiEmotions
 import androidx.compose.material.icons.twotone.KeyboardAlt
 import androidx.compose.material.icons.twotone.LastPage
@@ -41,6 +43,8 @@ enum class ToolbarButton(
     FLOAT("float", "键盘调节", Icons.TwoTone.Tune),
     HANDWRITING_LOOKUP("handwriting_lookup", "手写", Icons.Outlined.Gesture),
     EDIT("edit", "编辑", Icons.TwoTone.OpenWith),
+    UNDO("undo", "撤销", Icons.AutoMirrored.TwoTone.Undo),
+    REDO("redo", "重做", Icons.AutoMirrored.TwoTone.Redo),
     VOICE("voice", "语音", Icons.TwoTone.Mic),
     // 以下原为菜单专属；工具栏与菜单共用一组入口，可放在任一处或不使用。
     SETTINGS("settings", "设置", Icons.TwoTone.Settings),
@@ -66,7 +70,7 @@ enum class ToolbarButton(
 
     companion object {
         // 仅在用户还没有保存工具栏偏好时使用，保留已有选择及顺序。
-        val DEFAULT_VISIBLE = linkedSetOf(SCHEMA, EMOJI, EDIT, CLIPBOARD, HANDWRITING_LOOKUP, VOICE)
+        val DEFAULT_VISIBLE = linkedSetOf(SCHEMA, EMOJI, EDIT, UNDO, REDO, CLIPBOARD, HANDWRITING_LOOKUP, VOICE)
 
         /** 菜单默认一页 8 项（另加末尾的“排列”）：只放打字时会临时调整的入口，其余可在“排列”中加入。 */
         // 字幕不在这份清单里：它是「字幕」插件的按钮，插件装上并启用时才放进菜单（CaptionPlugin）。

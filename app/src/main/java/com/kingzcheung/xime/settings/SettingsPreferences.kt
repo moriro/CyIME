@@ -301,8 +301,32 @@ object SettingsPreferences {
     private val DEFAULT_TOOLBAR_BUTTONS = com.kingzcheung.xime.keyboard.ToolbarButton.DEFAULT_VISIBLE.joinToString(",") { it.id }
 
     fun getToolbarButtons(context: Context): List<String> {
+        insertToolbarItemOnce(context, com.kingzcheung.xime.keyboard.ToolbarButton.UNDO.id,
+            "quick_actions_undo_toolbar_inserted", com.kingzcheung.xime.keyboard.ToolbarButton.EDIT.id)
+        insertToolbarItemOnce(context, com.kingzcheung.xime.keyboard.ToolbarButton.REDO.id,
+            "quick_actions_redo_toolbar_inserted", com.kingzcheung.xime.keyboard.ToolbarButton.UNDO.id)
         val raw = getPrefs(context).getString(KEY_TOOLBAR_BUTTONS, DEFAULT_TOOLBAR_BUTTONS) ?: DEFAULT_TOOLBAR_BUTTONS
         return com.kingzcheung.xime.keyboard.ToolbarButton.normalizeIds(raw.split(",").filter { it.isNotEmpty() })
+    }
+
+    private fun insertToolbarItemOnce(context: Context, id: String, flagKey: String, afterId: String? = null) {
+        val prefs = getPrefs(context)
+        if (prefs.getBoolean(flagKey, false)) return
+        val raw = prefs.getString(KEY_TOOLBAR_BUTTONS, null)
+        if (raw == null) {
+            prefs.edit().putBoolean(flagKey, true).apply()
+            return
+        }
+        val current = com.kingzcheung.xime.keyboard.ToolbarButton.normalizeIds(raw.split(",").filter { it.isNotEmpty() })
+        val menuRaw = prefs.getString(KEY_MENU_BUTTONS, null)?.split(",")?.filter { it.isNotEmpty() }.orEmpty()
+        val edit = prefs.edit().putBoolean(flagKey, true)
+        if (id !in current && id !in menuRaw) {
+            val updated = current.toMutableList()
+            val afterIndex = afterId?.let { updated.indexOf(it) }?.takeIf { it >= 0 }
+            if (afterIndex != null) updated.add(afterIndex + 1, id) else updated.add(id)
+            edit.putString(KEY_TOOLBAR_BUTTONS, updated.joinToString(","))
+        }
+        edit.apply()
     }
 
     fun setToolbarButtons(context: Context, buttons: List<String>) {

@@ -1058,7 +1058,7 @@ fun KeyboardView(
             state.inputProfile.scheme in setOf(com.kingzcheung.xime.settings.InputScheme.PINYIN,
                 com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN, com.kingzcheung.xime.settings.InputScheme.CANGJIE,
                 com.kingzcheung.xime.settings.InputScheme.ZHUYIN)
-        fun quickAction(id: String): ToolbarAction? {
+        fun quickAction(id: String, forArrange: Boolean = false): ToolbarAction? {
             val item = resolveToolbarButtonItem(id, state.toolbarPluginButtons) ?: return null
             val widthSwitch = if (state.isAsciiMode) null else state.schemaSwitches.firstOrNull { it.name == "full_shape" }
             val onClick: () -> Unit = when (item) {
@@ -1080,6 +1080,12 @@ fun KeyboardView(
                         callbacks.onHandwritingToggle?.invoke()
                     })
                     ToolbarButton.EDIT -> ({ viewModel.toggleOverlay(OverlayRoute.Edit) })
+                    ToolbarButton.UNDO -> if (!forArrange && !state.canUndo) return null else ({
+                        callbacks.onToolbarEditingAction?.invoke("undo")
+                    })
+                    ToolbarButton.REDO -> if (!forArrange && !state.canRedo) return null else ({
+                        callbacks.onToolbarEditingAction?.invoke("redo")
+                    })
                     ToolbarButton.SETTINGS -> ({ callbacks.onSettings?.invoke(); viewModel.closeOverlay() })
                     // 字幕是独立全屏页面，键盘随之收起，麦克风交给字幕页。没装「字幕」插件就不出现（排列页也不列）。
                     ToolbarButton.CAPTION -> if (com.kingzcheung.xime.ui.caption.CaptionPlugin.isActive(quickContext))
@@ -1179,15 +1185,18 @@ fun KeyboardView(
             }
         }
         // 无痕只在它自己的位置（工具栏或菜单）显示开启状态，不额外插入图标。
-        val toolbarQuickActions = (if (inlineEditor.active) inlineEditor.toolbar else state.toolbarButtons).mapNotNull(::quickAction)
-        val menuQuickActions = (if (inlineEditor.active) inlineEditor.menu else state.menuButtons).mapNotNull(::quickAction)
-        val unusedQuickActions = if (inlineEditor.active) inlineEditor.unused.mapNotNull(::quickAction) else emptyList()
+        val toolbarQuickActions = (if (inlineEditor.active) inlineEditor.toolbar else state.toolbarButtons)
+            .mapNotNull { quickAction(it, forArrange = inlineEditor.active) }
+        val menuQuickActions = (if (inlineEditor.active) inlineEditor.menu else state.menuButtons)
+            .mapNotNull { quickAction(it, forArrange = inlineEditor.active) }
+        val unusedQuickActions = if (inlineEditor.active) inlineEditor.unused.mapNotNull { quickAction(it, forArrange = true) } else emptyList()
         val startInlineEditing: (() -> Unit)? = callbacks.onUpdateQuickActions?.takeIf { inlineEditingEnabled }?.let { {
             toolbarFeedback()
             inlineEditor.start(QuickActionLayout(state.toolbarButtons, state.menuButtons),
-                toolbarQuickActions.map { it.item.id }, menuQuickActions.map { it.item.id },
+                state.toolbarButtons.filter { quickAction(it, forArrange = true) != null },
+                state.menuButtons.filter { quickAction(it, forArrange = true) != null },
                 (ToolbarButton.CUSTOMIZABLE.map { it.id } + state.toolbarPluginButtons.map { it.id })
-                    .distinct().filter { quickAction(it) != null })
+                    .distinct().filter { quickAction(it, forArrange = true) != null })
         } }
         // 面板高度包含工具栏/候选栏；按键区只分配剩余高度。
         // Service 以整张卡片顶部上报避让区域，不能只上报按键区。
@@ -2692,7 +2701,7 @@ fun KeyboardView(
                         toolbarButtons = state.toolbarButtons,
                         menuButtons = state.menuButtons,
                         // 排列页只列当前键盘工具栏／菜单里真会出现的入口，与菜单一致。
-                        isShown = { quickAction(it) != null },
+                        isShown = { quickAction(it, forArrange = true) != null },
                         pluginButtons = state.toolbarPluginButtons,
                         keyTextColor = keyTextColor,
                         backgroundColor = keyboardBgColor,

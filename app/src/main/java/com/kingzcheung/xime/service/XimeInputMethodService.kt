@@ -363,6 +363,15 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     internal val mainHandler = Handler(Looper.getMainLooper())
     
     internal val uiState = mutableStateOf(InputUIState())
+    internal val editorUndoHistory = EditorUndoHistory()
+    internal fun syncUndoRedoState() {
+        val canUndo = !isSecretEditor() && !isTerminalEditor() && editorUndoHistory.canUndo
+        val canRedo = !isSecretEditor() && !isTerminalEditor() && editorUndoHistory.canRedo
+        val current = uiState.value
+        if (current.canUndo != canUndo || current.canRedo != canRedo) {
+            uiState.value = current.copy(canUndo = canUndo, canRedo = canRedo)
+        }
+    }
     internal val candidateState = mutableStateOf(CandidateState())
     internal val glideCandidatePreview = mutableStateOf("")
     internal val glideRimePreview = mutableStateOf<com.kingzcheung.xime.rime.RimeProcessResult?>(null)
@@ -2938,6 +2947,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     isSttEnabled = state.isSttEnabled,
                                     toolbarButtons = state.toolbarButtons,
                                     menuButtons = state.menuButtons,
+                                    canUndo = state.canUndo,
+                                    canRedo = state.canRedo,
                                     toolbarPluginButtons = state.toolbarPluginButtons,
                                     isCalculatorMode = calculatorEngine.isActive(),
                                     inputSessionId = state.inputSessionId,
@@ -3273,11 +3284,18 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     override fun performEditorMenuAction(actionId: Int) {
         when (actionId) {
             android.R.id.undo, android.R.id.redo ->
-                editorConnection()?.let { sendUndoShortcut(it, redo = actionId == android.R.id.redo) }
+                editorConnection()?.let { performEditorUndo(it, redo = actionId == android.R.id.redo) }
             android.R.id.paste -> if (!pasteIntoTerminal() && editorConnection()?.performContextMenuAction(actionId) == true)
                 hideClipboardSuggestionsAfterPaste()
             else -> editorConnection()?.performContextMenuAction(actionId)
         }
+    }
+
+    internal fun performEditorUndo(connection: InputConnection, redo: Boolean) {
+        if (isTerminalEditor()) return
+        val handled = if (redo) editorUndoHistory.redo(connection) else editorUndoHistory.undo(connection)
+        syncUndoRedoState()
+        if (!handled) sendUndoShortcut(connection, redo)
     }
 
     /** performContextMenuAction 对 undo 支持不一致，改用 Ctrl+Z / Ctrl+Shift+Z 键盘快捷键。 */
@@ -4036,6 +4054,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         endGlidePreview()
         super.onStartInput(attribute, restarting)
         digitSeparatorGuess.reset()
+        if (!restarting) {
+            editorUndoHistory.reset()
+            syncUndoRedoState()
+        }
         editorStartedAt = android.os.SystemClock.uptimeMillis()
         val preview = KeyboardPanelLaunch.isPreview(attribute, packageName)
         val requestedTool = if (preview) KeyboardPanelLaunch.editorPanel(attribute) else null
@@ -6240,6 +6262,10 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         if (!committed) return TextCommitResult.REJECTED
         if (inlineComposition.text != null) inlineComposition.ended()
         if (isSensitive || isSecretEditor()) return TextCommitResult.ACCEPTED_HOST
+        if (!isTerminalEditor() && caret == CommitCaret.NONE) {
+            editorUndoHistory.recordInsert(delivered, SystemClock.uptimeMillis())
+            syncUndoRedoState()
+        }
         pluginEvents.onTextCommitted(delivered, isPaste)
         typingStatsSource().let { source ->
             com.kingzcheung.xime.stats.TypingStats.onCommit(delivered, isPaste, source, softKeyboard = !hasHardwareKeyboard,
@@ -6336,7 +6362,21 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
     /** 退格：开着「输入成对符号」且光标夹在一对空符号中间时两边一起删，否则照常发退格键。 */
     internal fun sendDeleteKey() {
         if (SettingsPreferences.isPairedSymbolsEnabled(this) && !isTerminalEditor() && deleteEmptyPairAroundCursor()) return
+        val conn = currentInputConnection
+        val removed = if (!isSecretEditor() && !isTerminalEditor() && !uiState.value.inputTarget.isInternal && conn != null) {
+            val selected = runCatching { conn.getSelectedText(0)?.toString() }.getOrNull()
+            if (!selected.isNullOrEmpty()) selected
+            else runCatching { conn.getTextBeforeCursor(2, 0)?.toString() }.getOrNull()?.let { before ->
+                if (before.isEmpty()) null
+                else if (before.length >= 2 && Character.isLowSurrogate(before.last()) && Character.isHighSurrogate(before[before.length - 2])) before.takeLast(2)
+                else before.takeLast(1)
+            }
+        } else null
         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+        if (!removed.isNullOrEmpty()) {
+            editorUndoHistory.recordDelete(removed, "", SystemClock.uptimeMillis())
+            syncUndoRedoState()
+        }
     }
 
     internal fun deleteKaomojiBeforeCursor(picked: String?): String? {
