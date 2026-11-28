@@ -4119,3 +4119,14 @@ Rime 官方五笔86，支持拼音反查。	Official Rime Wubi 86 with pinyin lo
 ，其中 {0} 个没写拼音，按内置词库注上	; {0} had no pinyin and were read from the built-in dictionary
 ，{0} 个单字内置词库里已有	; {0} single characters are already in the built-in dictionary
 ，跳过 {0} 行（读不出拼音）	, {0} lines skipped (no pinyin could be found)
+
+表情符号	Emoji & Symbols
+符号栏分类置底	Symbol tabs at bottom
+符号键盘的分类标签栏显示在底部；关闭时显示在顶部	Show the symbol keyboard category tabs at the bottom instead of the top
+自定义符号分类	Custom symbol tabs
+通过复制粘贴方案文本新增、导出或删除符号分类标签	Add, export, or remove custom symbol tabs by copying and pasting scheme text
+用 @title / @icon 指定名称与标签，[标题] 划分子分类，行内支持单字或 ; 分隔，| 表示长按变体	Use @title / @icon for name and label, [Header] for sections, single chars or ; separator, and | for long-press variants
+从剪贴板粘贴	Paste from clipboard
+添加为新分类	Add as new tab
+已添加的自定义分类	Custom tabs
+未解析到有效符号，请检查格式	No valid symbols found, please check the format

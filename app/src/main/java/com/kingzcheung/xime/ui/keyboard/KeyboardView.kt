@@ -1162,7 +1162,9 @@ fun KeyboardView(
                 item.action == "open_panel" && toolPanelOpenFor(state.toolPanelVisible, state.toolPanelPluginId, item.pluginId)
                 else item is ToolbarButtonItem.Builtin && when (item.button) {
                 ToolbarButton.EDIT -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Edit
-                ToolbarButton.EMOJI -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Emoji
+                ToolbarButton.EMOJI -> (page as? KeyboardPage.Overlay)?.route.let {
+                    it == OverlayRoute.Emoji || it == OverlayRoute.Symbol
+                }
                 ToolbarButton.CLIPBOARD -> (page as? KeyboardPage.Overlay)?.route is OverlayRoute.Clipboard
                 ToolbarButton.OCR -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Ocr
                 ToolbarButton.SYMBOL -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Symbol
@@ -2743,63 +2745,43 @@ fun KeyboardView(
                             enterKeyText = state.enterKeyText,
                         )
                     }
-                    is OverlayRoute.Emoji -> EmojiKeyboardLayout(
-                        onDeleteFace = callbacks.onDeleteKaomoji,
-                        pickedKaomoji = pickedKaomoji,
-                        onEmojiSelect = { emoji ->
-                            onHapticFeedback?.invoke()
-                            if (emoji == "delete") {
-                                callbacks.onKeyPress("delete", false)
-                            } else {
-                            // 顔文字和表情插件的成品文本须保留原字符，不受标点全半角影响。
-                            (callbacks.onCommitExactText ?: callbacks.onCommitText)?.invoke(emoji)
-                            }
-                        },
-                        onImageEmojiSelect = callbacks.onCommitImage,
-                        onBack = { viewModel.closeOverlay() },
-                        backgroundColor = keyboardBgColor,
-                        textColor = keyTextColor,
-                        accentColor = accentColor,
-                        bottomPaddingDp = renderedBottomPaddingDp,
-                        modifier = panelMaterial.fillMaxWidth().fillMaxHeight(),
-                        onHapticFeedback = onHapticFeedback,
-                    )
-                    // 底栏「中文」「123」是 KeyButton，松手震动靠 LocalKeyReleaseFeedback（11-23 平板实测只震一下）；
-                    // 符号格是点按（松手才出字、才震），不走这里，不会震两次。
-                    is OverlayRoute.Symbol -> CompositionLocalProvider(LocalKeyReleaseFeedback provides callbacks.onKeyRelease) { SymbolKeyboardLayout(
-                        onKeyPressDown = callbacks.onKeyPressDown,
-                        onKeyRelease = callbacks.onKeyRelease,
-                        isFloatingMode = state.isFloatingMode,
-                        onSelectExact = { symbol ->
-                            (callbacks.onCommitExactText ?: callbacks.onCommitText)?.invoke(symbol)
-                        },
-                        onSelect = { symbol ->
-                            // 删除键的清空、撤回同其他键盘（11-05「部分页面的删除键功能缺失」）。
-                            // 按键音和振动已在删除键按下时给（onKeyPressDown），这里不再补一次振动。
-                            if (symbol == "delete" || symbol == "clear_all" || symbol == "undo_clear") {
-                                callbacks.onKeyPress(symbol, false)
-                            } else {
-                                callbacks.onCommitText?.invoke(symbol)
-                            }
-                        },
-                        onBack = { viewModel.returnToTextKeyboard() },
-                        onNumber = {
-                            callbacks.onCommitTypedBeforeModeChange?.invoke()
-                            viewModel.enterPanel(PanelType.NUMBER)
-                        },
-                        shadowEnabled = kbShadow.enabled,
-                        shadowElevation = kbShadow.elevation.dp,
-                        shadowShapeRadius = kbShadow.shapeRadius.dp,
-                        specialKeyBackgroundColor = specialKeyBgColor,
-                        specialKeyTextColor = specialKeyTextColor,
-                        backgroundColor = keyboardBgColor,
-                        textColor = keyTextColor,
-                        accentColor = accentColor,
-                        keyBgColor = keyBgColor,
-                        bottomPaddingDp = renderedBottomPaddingDp,
-                        modifier = panelMaterial.fillMaxWidth().fillMaxHeight(),
-                        onHapticFeedback = onHapticFeedback,
-                    ) }
+                    is OverlayRoute.Emoji, is OverlayRoute.Symbol -> {
+                        val openedFromEmoji = p.route is OverlayRoute.Emoji
+                        CompositionLocalProvider(LocalKeyReleaseFeedback provides callbacks.onKeyRelease) {
+                            UnifiedSymbolKeyboardLayout(
+                                onSelect = { symbol ->
+                                    if (symbol == "delete" || symbol == "clear_all" || symbol == "undo_clear") {
+                                        callbacks.onKeyPress(symbol, false)
+                                    } else {
+                                        callbacks.onCommitText?.invoke(symbol)
+                                    }
+                                },
+                                onSelectExact = { symbol ->
+                                    (callbacks.onCommitExactText ?: callbacks.onCommitText)?.invoke(symbol)
+                                },
+                                onImageEmojiSelect = callbacks.onCommitImage,
+                                onBack = {
+                                    if (openedFromEmoji) viewModel.closeOverlay()
+                                    else viewModel.returnToTextKeyboard()
+                                },
+                                onKeyPressDown = callbacks.onKeyPressDown,
+                                onKeyRelease = callbacks.onKeyRelease,
+                                onDeleteFace = callbacks.onDeleteKaomoji,
+                                pickedKaomoji = pickedKaomoji,
+                                initialTabId = if (openedFromEmoji) {
+                                    com.kingzcheung.xime.data.UnifiedSymbolCatalog.TAB_EMOJI
+                                } else {
+                                    com.kingzcheung.xime.data.UnifiedSymbolCatalog.TAB_EN
+                                },
+                                backgroundColor = keyboardBgColor,
+                                textColor = keyTextColor,
+                                accentColor = accentColor,
+                                bottomPaddingDp = renderedBottomPaddingDp,
+                                modifier = panelMaterial.fillMaxWidth().fillMaxHeight(),
+                                onHapticFeedback = onHapticFeedback,
+                            )
+                        }
+                    }
                     is OverlayRoute.SplitWords -> SplitWordsView(
                         text = p.route.text,
                         backgroundColor = keyboardBgColor,

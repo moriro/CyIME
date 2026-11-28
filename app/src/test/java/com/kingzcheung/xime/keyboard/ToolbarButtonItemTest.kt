@@ -77,6 +77,8 @@ class ToolbarButtonItemTest {
             ToolbarButton.normalizeIds(listOf("schema", "copy", "paste", "voice", "home")))
         assertEquals(listOf("edit", "emoji"),
             ToolbarButton.normalizeIds(listOf("edit", "emoji", "select_all", "end")))
+        assertEquals(listOf("emoji"),
+            ToolbarButton.normalizeIds(listOf("symbol", "emoji")))
         assertNull(ToolbarButton.fromId("copy"))
     }
 

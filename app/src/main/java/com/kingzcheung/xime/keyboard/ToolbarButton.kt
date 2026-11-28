@@ -34,7 +34,7 @@ enum class ToolbarButton(
     val label: String,
     val icon: ImageVector
 ) {
-    EMOJI("emoji", "表情", Icons.TwoTone.EmojiEmotions),
+    EMOJI("emoji", "表情符号", Icons.TwoTone.EmojiEmotions),
     CLIPBOARD("clipboard", "剪贴板", Icons.AutoMirrored.TwoTone.Assignment),
     OCR("ocr", "拍照识别", Icons.Default.DocumentScanner),
     SCHEMA("schema", "输入方式", Icons.TwoTone.KeyboardAlt),
@@ -80,7 +80,7 @@ enum class ToolbarButton(
         /** 开关类入口：菜单中显示开/关状态，工具栏中开启时高亮。 */
         val TOGGLES = setOf(SOUND, FLOATING, GLASS, INCOGNITO, FULL_SHAPE, TRADITIONAL) + LAYOUT_GESTURES
 
-        val CUSTOMIZABLE = entries.toList()
+        val CUSTOMIZABLE = entries.filterNot { it == SYMBOL }
 
         /** 已移除的旧版“固定内容”（quick_phrase）并入剪贴板。 */
         private const val LEGACY_QUICK_PHRASE = "quick_phrase"
@@ -92,7 +92,14 @@ enum class ToolbarButton(
         private val LEGACY_EDITING = setOf("select_all", "copy", "paste", "home", "end")
 
         fun normalizeIds(ids: List<String>): List<String> =
-            ids.map { when (it) { LEGACY_QUICK_PHRASE -> CLIPBOARD.id; in LEGACY_EDITING -> EDIT.id; else -> it } }.distinct()
+            ids.map {
+                when (it) {
+                    LEGACY_QUICK_PHRASE -> CLIPBOARD.id
+                    in LEGACY_EDITING -> EDIT.id
+                    SYMBOL.id -> EMOJI.id
+                    else -> it
+                }
+            }.distinct()
 
         fun fromId(id: String): ToolbarButton? =
             entries.find { it.id == id }

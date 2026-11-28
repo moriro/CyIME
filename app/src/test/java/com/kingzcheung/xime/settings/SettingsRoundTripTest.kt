@@ -65,6 +65,7 @@ class SettingsRoundTripTest {
         Case("候选字大小", 15, 21, S::setCandidateTextSize, S::getCandidateTextSize),
         Case("候选词间距加宽", true, false, S::setWideCandidateSpacing, S::isWideCandidateSpacing),
         Case("短信验证码", true, false, S::setSmsCodeEnabled, S::isSmsCodeEnabled),
+        Case("符号栏分类置底", true, false, S::setSymbolTabAtBottom, S::isSymbolTabAtBottom),
         Case("备份包含个人数据", true, false, BackupChoices::setIncludePersonal, BackupChoices::includePersonal),
     )
 

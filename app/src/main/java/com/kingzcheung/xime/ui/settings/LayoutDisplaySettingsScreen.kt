@@ -176,6 +176,21 @@ private fun LayoutDisplayPage(
                             symbolReturn = it; SettingsPreferences.setSymbolReturnAfterPickEnabled(context, it)
                         })
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    var symbolTabAtBottom by remember { mutableStateOf(SettingsPreferences.isSymbolTabAtBottom(context)) }
+                    SettingsToggleItem(Icons.TwoTone.VerticalAlignBottom, "符号栏分类置底",
+                        "符号键盘的分类标签栏显示在底部；关闭时显示在顶部",
+                        checked = symbolTabAtBottom, onCheckedChange = {
+                            symbolTabAtBottom = it; SettingsPreferences.setSymbolTabAtBottom(context, it)
+                        })
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                    var showCustomSymbolTabsDialog by remember { mutableStateOf(false) }
+                    SettingsItem(Icons.TwoTone.EmojiSymbols, "自定义符号分类",
+                        "通过复制粘贴方案文本新增、导出或删除符号分类标签",
+                        onClick = { showCustomSymbolTabsDialog = true }, showArrow = true)
+                    if (showCustomSymbolTabsDialog) {
+                        CustomSymbolTabsSettingsDialog(onDismiss = { showCustomSymbolTabsDialog = false })
+                    }
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     var enterSends by remember { mutableStateOf(SettingsPreferences.isEnterSendsEnabled(context)) }
                     SettingsToggleItem(Icons.AutoMirrored.TwoTone.Send, "回车发送",
                         "应用支持时，回车直接发送消息，长按回车换行",

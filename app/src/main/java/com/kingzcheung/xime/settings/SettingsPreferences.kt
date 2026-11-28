@@ -81,6 +81,14 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean(KEY_SYMBOL_RETURN_AFTER_PICK, enabled).apply()
     }
 
+    /** 符号键盘分类栏位置：false 在顶部（默认），true 在底部。 */
+    const val KEY_SYMBOL_TAB_AT_BOTTOM = "symbol_tab_at_bottom"
+    fun isSymbolTabAtBottom(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_SYMBOL_TAB_AT_BOTTOM, false)
+    fun setSymbolTabAtBottom(context: Context, atBottom: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_SYMBOL_TAB_AT_BOTTOM, atBottom).apply()
+    }
+
     /**
      * 回车发送：应用自己把回车设成发送时（微信「回车键发送消息」等），普通回车直接发送、键面写发送；
      * 默认关 = 回车换行、Ctrl+回车发送（用户 11-05）。见 EnterKeyAction。
