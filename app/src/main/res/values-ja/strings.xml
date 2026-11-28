@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_title">CyIME 設定</string>
+    <string name="settings_title">CyIME by moriro 設定</string>
     <string name="section_model_download">モデルのダウンロード</string>
     <string name="item_wait_wifi_title">Wi-Fi 接続後にモデルをダウンロード</string>
     <string name="item_wait_wifi_summary">音声・予測・手書きなどのモデル 計約 %1$s。現在モバイルデータ通信中です。タップするとモバイルデータでダウンロードします</string>
@@ -20,9 +20,9 @@
     <string name="item_languages_title">言語と入力方式</string>
     <string name="item_languages_summary">言語、全拼、双拼、9キー、14キー、五筆、あいまい入力</string>
     <string name="item_layouts_title">キーボード配列</string>
-    <string name="item_layouts_summary">26 キー、9 キーと 14 キー、カスタム配列、キーの記号、分割キーボード</string>
-    <string name="item_gestures_title">キーとジェスチャー</string>
-    <string name="item_gestures_summary">隅の記号、削除キー、スペースの長押し、カーソル移動</string>
+    <string name="item_layouts_summary">26 キー、9 キーと 14 キー、カスタム配列、分割キーボード</string>
+    <string name="item_gestures_title">キーボードジェスチャー</string>
+    <string name="item_gestures_summary">隅のスワイプ、削除キー、スペースの長押し、カーソル移動</string>
     <string name="item_hardware_title">物理キーボード</string>
     <string name="item_hardware_summary">言語切り替えショートカット、カーソル追従の候補、フローティングバー</string>
     <string name="status_connected">接続済み</string>

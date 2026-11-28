@@ -128,6 +128,55 @@ internal object KeyboardKeyMetrics {
         return (rowFromBottom * columns + col).coerceIn(0, count - 1)
     }
 
+    /**
+     * 按弹出框各格真实中心点选离触控点 [px], [py]（按键本地坐标）最近的一项。
+     * [columns] <= 0 时按单行计算，> 0 时按自底向上的多行网格计算（与 paintSwipeBubble 一致）。
+     */
+    fun longPressNearestIndex(
+        px: Float,
+        py: Float,
+        left: Float,
+        top: Float,
+        cellWidth: Float,
+        rowHeight: Float,
+        columns: Int,
+        count: Int,
+    ): Int {
+        if (count <= 1 || cellWidth <= 0f) return 0
+        if (columns <= 0) {
+            var best = 0
+            var bestDist = Float.POSITIVE_INFINITY
+            for (i in 0 until count) {
+                val cx = left + (i + 0.5f) * cellWidth
+                val d = kotlin.math.abs(px - cx)
+                if (d < bestDist) {
+                    bestDist = d
+                    best = i
+                }
+            }
+            return best
+        }
+        val rows = (count + columns - 1) / columns
+        val effectiveRowH = rowHeight.coerceAtLeast(1f)
+        var best = 0
+        var bestDistSq = Float.POSITIVE_INFINITY
+        for (i in 0 until count) {
+            val rFromBottom = i / columns
+            val c = i % columns
+            val visualRow = rows - 1 - rFromBottom
+            val cx = left + (c + 0.5f) * cellWidth
+            val cy = top + (visualRow + 0.5f) * effectiveRowH
+            val dx = px - cx
+            val dy = py - cy
+            val distSq = dx * dx + dy * dy
+            if (distSq < bestDistSq) {
+                bestDistSq = distSq
+                best = i
+            }
+        }
+        return best
+    }
+
     /** 多行网格的水平位置和格宽。 */
     fun longPressGridCells(
         keyLeft: Float,

@@ -39,12 +39,31 @@ internal class ShiftSlideTargets(
     /** 这次按住符号键已经用另一根手指点过字母：松手不再当点按打开符号。 */
     var ctrlUsed = false
         private set
+    /** 快速双击符号键进入单次 Ctrl 锁定态：使用一次或再点一次符号键恢复。 */
+    var ctrlLatched by mutableStateOf(false)
+        private set
     fun beginCtrl(shortcut: (Char) -> Unit) {
         ctrl = true
-        ctrlFaces = false
+        ctrlFaces = ctrlLatched
         ctrlShortcut = shortcut
         ctrlUsed = false
         SpaceCursorShift.ctrlHolder = this
+    }
+    fun latchCtrl(shortcut: (Char) -> Unit) {
+        ctrlLatched = true
+        ctrl = true
+        ctrlFaces = true
+        ctrlShortcut = shortcut
+        ctrlUsed = false
+        SpaceCursorShift.ctrlHolder = this
+    }
+    fun clearCtrlLatch() {
+        ctrlLatched = false
+        ctrl = false
+        ctrlFaces = false
+        ctrlShortcut = null
+        ctrlUsed = false
+        if (SpaceCursorShift.ctrlHolder === this) SpaceCursorShift.ctrlHolder = null
     }
     /** 按满时限：字母键渐变成快捷键键面；不在按住符号键时什么都不做。 */
     fun showCtrlFaces() {
@@ -59,6 +78,7 @@ internal class ShiftSlideTargets(
         val send = ctrlShortcut ?: return false
         ctrlUsed = true
         send(letter)
+        if (ctrlLatched) clearCtrlLatch()
         return true
     }
 
@@ -68,6 +88,7 @@ internal class ShiftSlideTargets(
         val send = ctrlShortcut ?: return false
         ctrlUsed = true
         send(com.kingzcheung.xime.keyboard.CtrlShortcuts.ENTER)
+        if (ctrlLatched) clearCtrlLatch()
         return true
     }
 
@@ -77,6 +98,7 @@ internal class ShiftSlideTargets(
         val send = ctrlShortcut ?: return false
         ctrlUsed = true
         send(com.kingzcheung.xime.keyboard.CtrlShortcuts.BACKSPACE)
+        if (ctrlLatched) clearCtrlLatch()
         return true
     }
 
@@ -84,6 +106,7 @@ internal class ShiftSlideTargets(
     fun ctrlSelect(): Boolean {
         if (!ctrl) return false
         ctrlUsed = true
+        if (ctrlLatched) clearCtrlLatch()
         return true
     }
 
@@ -200,14 +223,16 @@ internal class ShiftSlideTargets(
         }
         return target
     }
-    /** 松开 Shift：清掉拖线，键盘回到原来的布局。 */
+    /** 松开 Shift / 符号键：清掉拖线；处于双击 Ctrl 锁定态时保留 Ctrl 直到使用一次或再次点击。 */
     fun finish() {
         clearDrag()
         dragging = false
-        ctrl = false
-        ctrlFaces = false
-        ctrlShortcut = null
-        if (SpaceCursorShift.ctrlHolder === this) SpaceCursorShift.ctrlHolder = null
+        if (!ctrlLatched) {
+            ctrl = false
+            ctrlFaces = false
+            ctrlShortcut = null
+            if (SpaceCursorShift.ctrlHolder === this) SpaceCursorShift.ctrlHolder = null
+        }
     }
     fun clearDrag() {
         drag = null

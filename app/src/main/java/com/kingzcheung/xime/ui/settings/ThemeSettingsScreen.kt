@@ -18,6 +18,7 @@ import androidx.compose.material.icons.twotone.Apps
 import androidx.compose.material.icons.twotone.AutoAwesome
 import androidx.compose.material.icons.twotone.Opacity
 import androidx.compose.material.icons.twotone.BlurOn
+import androidx.compose.material.icons.twotone.BorderClear
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.twotone.Image
 import androidx.compose.material3.AlertDialog
@@ -195,6 +196,16 @@ private fun ThemeSettingsPage(
                             onClick = { showGlassSettings = true })
                         // 「柔化顶部边缘」11-01 并进本页下面的「键盘顶部样式」（圆角／直角／柔化三选一）。
                     }
+                    var hideKeyBorders by remember { mutableStateOf(SettingsPreferences.isHideKeyBorders(context)) }
+                    SettingsToggleItem(icon = Icons.TwoTone.BorderClear, title = "不显示按键边框",
+                        subtitle = "隐藏按键底色与边框，仅保留字符",
+                        checked = hideKeyBorders,
+                        onCheckedChange = { enabled ->
+                            hideKeyBorders = enabled
+                            changeAppearance(context, onThemeChanged) {
+                                SettingsPreferences.setHideKeyBorders(context, enabled)
+                            }
+                        })
                 }
             }
 

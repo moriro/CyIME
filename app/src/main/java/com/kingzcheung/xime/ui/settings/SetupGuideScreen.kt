@@ -794,7 +794,7 @@ private fun MoreQuestions(facts: SetupMoreFacts, answers: SetupMoreChoices, onAn
     val glideLocked = facts.glideLock != null && answers.spaceHold != com.kingzcheung.xime.ui.keyboard.SpaceHoldAction.CURSOR
     if (glideLocked) {
         GuideHeading("要滑行输入吗？")
-        Text("${facts.glideLock}：手指在键盘上拖动已经用来移动光标。下面「长按空格」选「移动光标」，或在 设置 → 输入 → 按键与手势 里关掉它，才能开滑行。",
+        Text("${facts.glideLock}：手指在键盘上拖动已经用来移动光标。下面「长按空格」选「移动光标」，或在 设置 → 输入 → 键盘手势 里关掉它，才能开滑行。",
             style = GuideText.body(), color = MaterialTheme.colorScheme.onSurfaceVariant)
     } else GuideQuestion("要滑行输入吗？", SetupMore.glideChoices(facts.current.glide).map { choice ->
         Triple(choice, choice.title, when (choice) {

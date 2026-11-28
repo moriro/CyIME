@@ -177,13 +177,14 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
         // 以前整条挤在一个键宽里，八项时手指挪八分之一个键就换一格（用户 11-15）。两项（上下角标）照旧。
         val cellsFor = actions.longPressMenuCells?.takeIf { items.size > 2 }
         var menuCells: LongPressMenuCells? = null
-        // 文字长按菜单（[KeyGestureActions.longPressTextMenu]）：默认项第几格、每格多宽、长按到点时手指在哪。
+        // 文字长按菜单（[KeyGestureActions.longPressTextMenu]）：默认项第几格、弹出框几何坐标。
         var menuAnchor = 0
         var menuCellWidth = 0f
         var menuRowHeight = 0f
         var menuGridColumns = 0
-        var menuAnchorX = 0f
-        var menuAnchorY = 0f
+        var menuLeftInKey = 0f
+        var menuTopInKey = 0f
+        var menuUseNearest = false
         var lastX = down.position.x
         var lastY = down.position.y
         val longPressDelay = actions.longPressDelayMillis(viewConfiguration.longPressTimeoutMillis)
@@ -195,14 +196,15 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                 val textMenu = actions.longPressTextMenu?.takeIf { items.size > 1 && actions.longPressDrawableIds.isEmpty() }
                     ?.invoke(items, actions.longPressCenterItems, actions.longPressFixedOrder)
                 if (textMenu != null) {
-                    // 默认项正对按键、先选中；之后按手指从这一刻起挪动选格（超过 5 项支持 2D 多行网格）。
+                    // 默认项正对按键；拖动时按触控位置离弹出框各格中心的欧氏距离选最近项。
                     items = textMenu.items
                     menuAnchor = textMenu.anchor
                     menuCellWidth = textMenu.cellWidth
                     menuRowHeight = textMenu.rowHeight
                     menuGridColumns = textMenu.gridColumns
-                    menuAnchorX = lastX
-                    menuAnchorY = lastY
+                    menuLeftInKey = textMenu.leftInKey
+                    menuTopInKey = textMenu.topInKey
+                    menuUseNearest = textMenu.useNearest
                     selectedIndex = menuAnchor
                 } else {
                 menuCells = cellsFor?.invoke(items.size, actions.longPressDrawableIds.isNotEmpty())
@@ -311,12 +313,17 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                 crossedSwipeThreshold = if (actions.freeDirection) outsideCentre
                     else crossedSwipeThreshold || up || downSwipe || left || right || blockedUp || blockedDown
                 if (longPressed && items.isNotEmpty()) {
-                    selectedIndex = if (menuGridColumns > 0 && menuCellWidth > 0f && menuRowHeight > 0f) {
+                    selectedIndex = if (menuUseNearest && menuCellWidth > 0f) {
+                        KeyboardKeyMetrics.longPressNearestIndex(
+                            change.position.x, change.position.y,
+                            menuLeftInKey, menuTopInKey, menuCellWidth, menuRowHeight,
+                            menuGridColumns, items.size)
+                    } else if (menuGridColumns > 0 && menuCellWidth > 0f && menuRowHeight > 0f) {
                         KeyboardKeyMetrics.longPressGridStep(
-                            menuAnchor, change.position.x - menuAnchorX, change.position.y - menuAnchorY,
+                            menuAnchor, change.position.x - down.position.x, change.position.y - down.position.y,
                             menuCellWidth, menuRowHeight, menuGridColumns, items.size)
                     } else if (menuCellWidth > 0f) {
-                        KeyboardKeyMetrics.longPressMenuStep(menuAnchor, change.position.x - menuAnchorX, menuCellWidth, items.size)
+                        KeyboardKeyMetrics.longPressMenuStep(menuAnchor, change.position.x - down.position.x, menuCellWidth, items.size)
                     } else menuCells?.let { KeyboardKeyMetrics.longPressMenuIndex(change.position.x, it, items.size) }
                         ?: longPressIndexByKeyWidth(dx, actions.keyWidth, items.size)
                     actions.onPreview(SwipeState(isPressed = true, isLongPress = true,
@@ -411,13 +418,16 @@ internal fun arrangeLongPressMenu(items: List<String>, center: List<String>, fin
     return slots.map { it!! }
 }
 
-/** 文字长按菜单排好的样子：项列表、默认项格号、每格宽（像素），多行时另带列数与行高。 */
+/** 文字长按菜单排好的样子：项列表、默认项格号、弹出框在按键坐标内的真实几何位置。 */
 internal data class LongPressTextMenu(
     val items: List<String>,
     val anchor: Int,
     val cellWidth: Float,
     val gridColumns: Int = 0,
     val rowHeight: Float = 0f,
+    val leftInKey: Float = 0f,
+    val topInKey: Float = 0f,
+    val useNearest: Boolean = false,
 )
 
 /** 旧算法：整条按键宽均分，从第一项起（两项的上下角标还用它，手感不变）。 */

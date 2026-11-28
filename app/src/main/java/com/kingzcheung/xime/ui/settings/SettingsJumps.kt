@@ -16,7 +16,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 
 /**
- * 设置页说明里的指路（用户 11-01「设置页面内相关设置的跳转」）：「按键与手势 › 长按空格」这样写在「」里的设置，
+ * 设置页说明里的指路（用户 11-01「设置页面内相关设置的跳转」）：「键盘手势 › 长按空格」这样写在「」里的设置，
  * 点一下就跳过去并高亮那一项，和设置搜索、键盘菜单长按走同一条路（[SettingsSearchFocus] + 导航到 [SettingsSearchEntry.target]）。
  * 由 [SettingsScreen] 提供；不在设置导航图里的页面拿到 null，照旧显示成普通文字。
  */

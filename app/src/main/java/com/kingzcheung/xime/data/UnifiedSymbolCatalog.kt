@@ -15,6 +15,7 @@ data class UnifiedSymbolTab(
     val kind: UnifiedTabKind,
     val preserveWidth: Boolean = false,
     val sections: List<SymbolSection> = emptyList(),
+    val perLine: Int = 0,
 )
 
 /**
@@ -183,6 +184,7 @@ object UnifiedSymbolCatalog {
                 kind = UnifiedTabKind.CUSTOM,
                 preserveWidth = true,
                 sections = custom.sections,
+                perLine = custom.perLine,
             )
         }
 
@@ -194,7 +196,16 @@ object UnifiedSymbolCatalog {
             }
             else -> return null
         }
-        return CustomSymbolTabs.formatTabCode(tab.title, tab.label.ifBlank { tab.title.take(2) }, sections)
+        val perLine = if (tab.kind == UnifiedTabKind.KAOMOJI && tab.perLine == 0) 4 else tab.perLine
+        return CustomSymbolTabs.formatTabCode(tab.title, tab.label.ifBlank { tab.title.take(2) }, sections, perLine)
+    }
+
+    /** 快速判断是否存在长按变体（零分配，供高频网格渲染使用）。 */
+    fun hasVariants(symbol: String, customVariants: List<String> = emptyList()): Boolean {
+        if (customVariants.size > 1) return true
+        if (customVariants.size == 1 && customVariants[0] != symbol) return true
+        if (SYMBOL_VARIANTS.containsKey(symbol)) return true
+        return EmojiSkinTone.hasModifierBase(symbol)
     }
 
     /** 长按符号或表情时可选的变体；没有变体时返回空表。 */

@@ -1944,6 +1944,8 @@ internal fun ShiftCapsKeyButton(
             alpha = color.alpha)
     }
 
+    val hideBorders = LocalKeyboardInputPreferences.current.hideKeyBorders
+    val borderlessShift = hideBorders && shiftMode == ShiftMode.OFF && !isPressed
     val colors = shiftKeyColors(backgroundColor, iconColor, accentColor, panelColor,
         frostedGlass, shiftMode, isPressed,
         legacyStateColor = if (isPressed) darkenColor(backgroundColor, 0.1f)
@@ -1951,7 +1953,8 @@ internal fun ShiftCapsKeyButton(
         else if (shiftMode == ShiftMode.SINGLE) darkenColor(backgroundColor, 0.1f)
         else backgroundColor,
         opacityScale = glassFunctionKeyScale(backgroundColor),
-        functionDepth = glassFunctionKeyDepth(backgroundColor))
+        functionDepth = glassFunctionKeyDepth(backgroundColor),
+        hideBorders = hideBorders)
 
     Box(
         modifier = modifier
@@ -2048,10 +2051,13 @@ internal fun ShiftCapsKeyButton(
             .padding(scaledKeyVisualPadding())
             // 键缝动效：Shift 自己按下不画线，只登记位置，大写出现时从它扩开。
             .then(keyGapLightSource(GapLightKind.NONE, caseAnchor = true))
-            .then(if (liquidCap) Modifier.liquidGlassCap(shadowModifier.clip(keyClipShape).background(colors.background), keyCornerRadius)
+            .then(
+                if (borderlessShift) Modifier.clip(keyClipShape).background(colors.background)
+                else if (liquidCap) Modifier.liquidGlassCap(shadowModifier.clip(keyClipShape).background(colors.background), keyCornerRadius)
                 else (if (honeycombEdge != null) Modifier.honeycombCap() else shadowModifier)
                     .clip(keyClipShape)
-                    .background(colors.background).visualMaterial(VisualStyles.current, keyCornerRadius, com.kingzcheung.xime.ui.theme.MaterialLevel.RAISED)),
+                    .background(colors.background).visualMaterial(VisualStyles.current, keyCornerRadius, com.kingzcheung.xime.ui.theme.MaterialLevel.RAISED)
+            ),
         contentAlignment = Alignment.Center
     ) {
         // 空心箭头＝小写，实心＝下一个字母大写，实心加底横线＝大写锁定。

@@ -59,11 +59,11 @@ class SettingsJumpsTest {
     }
 
     @Test fun resolvesRowsGroupsAndPages() {
-        val space = settingsJumpEntry("按键与手势 › 长按空格")!!
+        val space = settingsJumpEntry("键盘手势 › 长按空格")!!
         assertEquals("长按空格", space.anchor)
-        assertEquals(SettingsSearchIndex.first { it.title == "按键与手势" }.target, space.target)
+        assertEquals(SettingsSearchIndex.first { it.title == "键盘手势" }.target, space.target)
         // 组名：跳到那一页，亮整组。
-        val delete = settingsJumpEntry("按键与手势 › 删除键")!!
+        val delete = settingsJumpEntry("键盘手势 › 删除键")!!
         assertEquals("删除键", delete.anchor)
         assertNull(delete.section)
         assertEquals(space.target, delete.target)

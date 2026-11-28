@@ -75,4 +75,26 @@ object EmojiSkinTone {
     }
 
     fun supports(emoji: String): Boolean = variants(emoji).isNotEmpty()
+
+    /** 快速判断是否支持肤色（不构造变体字符串，供高频渲染使用）。 */
+    fun hasModifierBase(emoji: String): Boolean {
+        var baseCount = 0
+        var hasZwj = false
+        var hasHeartOrHandshake = false
+        var i = 0
+        while (i < emoji.length) {
+            val cp = emoji.codePointAt(i)
+            i += Character.charCount(cp)
+            if (cp == ZWJ) {
+                hasZwj = true
+            } else if (cp == HEART || cp == HANDSHAKE) {
+                hasHeartOrHandshake = true
+            }
+            if (isBase(cp) && !(hasZwj && cp == HANDSHAKE)) {
+                baseCount++
+            }
+        }
+        if (baseCount == 0) return false
+        return baseCount == 1 || hasHeartOrHandshake
+    }
 }

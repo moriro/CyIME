@@ -1086,6 +1086,11 @@ fun KeyboardView(
                     ToolbarButton.REDO -> if (!forArrange && !state.canRedo) return null else ({
                         callbacks.onToolbarEditingAction?.invoke("redo")
                     })
+                    ToolbarButton.IME_PICKER -> ({
+                        val imm = quickContext.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                            as? android.view.inputmethod.InputMethodManager
+                        imm?.showInputMethodPicker()
+                    })
                     ToolbarButton.SETTINGS -> ({ callbacks.onSettings?.invoke(); viewModel.closeOverlay() })
                     // 字幕是独立全屏页面，键盘随之收起，麦克风交给字幕页。没装「字幕」插件就不出现（排列页也不列）。
                     ToolbarButton.CAPTION -> if (com.kingzcheung.xime.ui.caption.CaptionPlugin.isActive(quickContext))

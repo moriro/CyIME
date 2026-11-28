@@ -20,7 +20,15 @@ internal fun frostedKeyColor(
     opacityScale: Float = 1f,
     /** 白色玻璃的功能键再深一档（见 [glassFunctionKeyDepth]）；其他键为 1。 */
     functionDepth: Float = 1f,
+    hideBorders: Boolean = false,
 ): Color {
+    if (hideBorders) {
+        return when {
+            pressed -> foreground.copy(alpha = PRESSED_KEY_TINT)
+            highlighted -> foreground.copy(alpha = 0.08f)
+            else -> Color.Transparent
+        }
+    }
     // 非玻璃主题的按下反馈也统一：键面向本键文字色靠一点（深色主题变亮、浅色主题变暗），
     // 不再有的键加深 10%、有的 20%、有的变透明 70%。高亮、禁用等其他状态仍用各自的 legacyStateColor。
     if (!config.enabled) return if (pressed) lerp(background, foreground.copy(alpha = background.alpha), PRESSED_KEY_TINT) else legacyStateColor

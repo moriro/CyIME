@@ -188,8 +188,9 @@ fun KeyButton(
     val currentActions by rememberUpdatedState(keyActions)
 
     val frostedGlass = LocalKeyboardInputPreferences.current.frostedGlass
-    val shadowModifier = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, backgroundColor, frostedGlass.enabled) {
-        if (shadowEnabled && !frostedGlass.enabled) {
+    val hideKeyBorders = LocalKeyboardInputPreferences.current.hideKeyBorders
+    val shadowModifier = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, backgroundColor, frostedGlass.enabled, hideKeyBorders) {
+        if (shadowEnabled && !frostedGlass.enabled && !hideKeyBorders) {
             val offsetPx = with(density) { shadowElevation.toPx() }
             val cornerPx = with(density) { KeyShapes.current.radius(shadowShapeRadius).toPx() }
             val color = crispShadowColor(backgroundColor)
@@ -232,6 +233,7 @@ fun KeyButton(
                 pressed = isPressed, highlighted = isHighlighted,
                 opacityScale = glassFunctionKeyScale(backgroundColor),
                 functionDepth = glassFunctionKeyDepth(backgroundColor),
+                hideBorders = hideKeyBorders,
             )).keyHeldHighlight(isPressed),
                 // 键缝动效的长按进度：这个键有长按动作才画。
                 gapLightHoldMillis = keyActions.longPressDelayMillis(
@@ -478,26 +480,51 @@ fun SwipeableKeyButton(
             keyboard?.width, with(density) { KeyboardKeyMetrics.LongPressMenuMargin.toPx() })
         cells.copy(left = cells.left - keyLeft)
     }
-    // 文字长按菜单：排法、默认项、格宽和气泡（measureSwipeBubble）按同一个键、同一个键盘宽算；超过 5 项按多行网格排布。
+    // 文字长按菜单：排法、默认项、弹出框位置和气泡（measureSwipeBubble）按同一几何计算；超过 5 项按多行网格排布。
+    val refHeightDp = bubbleReferenceHeightDp()
     val longPressTextMenu: (List<String>, List<String>, Boolean) -> LongPressTextMenu = { items, nearFirst, fixed ->
         val key = liveBounds.current(buttonBounds, "key $text")
         val keyboard = menuKeyboard?.invoke()
         val keyLeft = if (keyboard != null) key.left - keyboard.left else 0f
         val marginPx = with(density) { KeyboardKeyMetrics.LongPressMenuMargin.toPx() }
+        val contentScale = adaptiveKeyContentScale(key.height / density.density, refHeightDp)
+        val bubbleScale = adaptiveBubbleScale(contentScale)
+        val gapPx = with(density) { 6.dp.toPx() } * bubbleScale
         val gridCols = KeyboardKeyMetrics.longPressGridColumns(items.size)
         if (gridCols > 0) {
             val cells = KeyboardKeyMetrics.longPressGridCells(keyLeft, key.width, items, gridCols,
                 keyboard?.width, marginPx, density.density)
             val (ordered, anchorCol) = KeyboardKeyMetrics.longPressGridOrder(
                 items, nearFirst, keyLeft + key.width / 2f, cells.left, cells.cellWidth, gridCols)
-            val rowHeightPx = with(density) { 44.dp.toPx() }
-            LongPressTextMenu(ordered, anchorCol, cells.cellWidth, gridColumns = gridCols, rowHeight = rowHeightPx)
+            val rows = (ordered.size + gridCols - 1) / gridCols
+            val rowHeightPx = with(density) { 44.dp.toPx() } * bubbleScale
+            val topInKey = -(rowHeightPx * rows) - gapPx
+            LongPressTextMenu(
+                items = ordered,
+                anchor = anchorCol,
+                cellWidth = cells.cellWidth,
+                gridColumns = gridCols,
+                rowHeight = rowHeightPx,
+                leftInKey = cells.left - keyLeft,
+                topInKey = topInKey,
+                useNearest = true,
+            )
         } else {
             val (ordered, anchor) = KeyboardKeyMetrics.longPressMenuOrder(items, nearFirst, fixed,
                 keyLeft + key.width / 2f, keyboard?.width)
             val cells = KeyboardKeyMetrics.longPressTextMenuCells(keyLeft, key.width, ordered, anchor, keyboard?.width,
                 marginPx, density.density)
-            LongPressTextMenu(ordered, anchor, cells.cellWidth)
+            val bodyHeightPx = with(density) { com.kingzcheung.xime.keyboard.KeyboardDimensions.BubbleHeightDown.toPx() } * bubbleScale
+            val topInKey = -bodyHeightPx - gapPx
+            LongPressTextMenu(
+                items = ordered,
+                anchor = anchor,
+                cellWidth = cells.cellWidth,
+                rowHeight = bodyHeightPx,
+                leftInKey = cells.left - keyLeft,
+                topInKey = topInKey,
+                useNearest = true,
+            )
         }
     }
     val gestureActions = if (flick != null) KeyGestureActions(
@@ -703,9 +730,10 @@ fun SwipeableKeyButton(
         LocalKeyboardInputPreferences.current.let { it.doublePinyinKeyHintsWithCorners || it.swipeUpHints || it.swipeDownHints }
 
     val frostedGlass = LocalKeyboardInputPreferences.current.frostedGlass
+    val hideKeyBorders = LocalKeyboardInputPreferences.current.hideKeyBorders
     val hexagonal = LocalHoneycombKeys.current && (letterGroup ?: text).let { it.length == 1 && it[0].lowercaseChar() in 'a'..'z' }
-    val shadowModifier = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, resolvedBackground, frostedGlass.enabled, hexagonal) {
-        if (shadowEnabled && !frostedGlass.enabled && !hexagonal) {
+    val shadowModifier = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, resolvedBackground, frostedGlass.enabled, hexagonal, hideKeyBorders) {
+        if (shadowEnabled && !frostedGlass.enabled && !hexagonal && !hideKeyBorders) {
             val offsetPx = with(density) { shadowElevation.toPx() }
             val cornerPx = with(density) { KeyShapes.current.radius(shadowShapeRadius).toPx() }
             val color = crispShadowColor(resolvedBackground)
@@ -758,6 +786,7 @@ fun SwipeableKeyButton(
                 legacyStateColor = if (pressedLook) resolvedBackground.copy(alpha = 0.7f)
                 else if (isHighlighted) resolvedBackground.copy(alpha = 0.8f)
                 else resolvedBackground,
+                hideBorders = hideKeyBorders,
                 pressed = pressedLook, highlighted = isHighlighted,
                 opacityScale = glassFunctionKeyScale(resolvedBackground),
                 functionDepth = glassFunctionKeyDepth(resolvedBackground),
@@ -1072,8 +1101,9 @@ fun IconKeyButton(
     val density = LocalDensity.current
 
     val frostedGlass = LocalKeyboardInputPreferences.current.frostedGlass
-    val shadowModifier = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, backgroundColor, frostedGlass.enabled) {
-        if (shadowEnabled && !frostedGlass.enabled) {
+    val hideKeyBorders = LocalKeyboardInputPreferences.current.hideKeyBorders
+    val shadowModifier = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, backgroundColor, frostedGlass.enabled, hideKeyBorders) {
+        if (shadowEnabled && !frostedGlass.enabled && !hideKeyBorders) {
             val offsetPx = with(density) { shadowElevation.toPx() }
             val cornerPx = with(density) { KeyShapes.current.radius(shadowShapeRadius).toPx() }
             val color = crispShadowColor(backgroundColor)
@@ -1133,6 +1163,7 @@ fun IconKeyButton(
                 pressed = isPressed, highlighted = isHighlighted,
                 opacityScale = glassFunctionKeyScale(backgroundColor),
                 functionDepth = glassFunctionKeyDepth(backgroundColor),
+                hideBorders = hideKeyBorders,
             )), materialLevel = com.kingzcheung.xime.ui.theme.MaterialLevel.RAISED, gapLight = gapLight,
                 gapLightTrigger = gapLightTrigger),
         contentAlignment = Alignment.Center
@@ -1220,8 +1251,9 @@ fun SwipeableIconKeyButton(
     val density = LocalDensity.current
 
     val frostedGlass = LocalKeyboardInputPreferences.current.frostedGlass
-    val shadowModifier = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, backgroundColor, frostedGlass.enabled) {
-        if (shadowEnabled && !frostedGlass.enabled) {
+    val hideKeyBorders = LocalKeyboardInputPreferences.current.hideKeyBorders
+    val shadowModifier = remember(shadowEnabled, shadowElevation, shadowShapeRadius, KeyShapes.current, density, backgroundColor, frostedGlass.enabled, hideKeyBorders) {
+        if (shadowEnabled && !frostedGlass.enabled && !hideKeyBorders) {
             val offsetPx = with(density) { shadowElevation.toPx() }
             val cornerPx = with(density) { KeyShapes.current.radius(shadowShapeRadius).toPx() }
             val color = crispShadowColor(backgroundColor)
@@ -1258,7 +1290,8 @@ fun SwipeableIconKeyButton(
             else if (isHighlighted) backgroundColor.copy(alpha = .8f) else backgroundColor,
         pressed = isPressed, highlighted = isHighlighted,
         opacityScale = glassFunctionKeyScale(backgroundColor),
-        functionDepth = glassFunctionKeyDepth(backgroundColor))
+        functionDepth = glassFunctionKeyDepth(backgroundColor),
+        hideBorders = hideKeyBorders)
     val feedbackColors = keyFlickFeedbackColors(baseFill, iconColor,
         com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current?.accent ?: androidx.compose.material3.MaterialTheme.colorScheme.primary,
         feedback, flickPreview?.progress ?: 0f, frostedGlass.enabled)

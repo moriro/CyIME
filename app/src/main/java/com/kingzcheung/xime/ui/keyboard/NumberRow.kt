@@ -88,12 +88,17 @@ internal fun NumberKeyRow(
                 else numberRowLongPressItems(key)
             SwipeableKeyButton(
                 text = key,
+                swipeText = if (hasCustom) upSymbol else null,
+                swipeDownText = if (hasCustom) downSymbol else null,
+                symbolInputText = if (hasCustom) upSymbol else null,
+                symbolInputDownText = if (hasCustom) downSymbol else null,
+                followSymbolSwipeDirection = hasCustom,
                 onClick = { onInput(key) },
                 onSwipe = upSymbol?.let { symbol -> { _: String -> onInput(symbol) } },
                 onSwipeDown = downSymbol?.let { symbol -> { _: String -> onInput(symbol) } },
                 longPressItems = longPressList,
                 longPressCenterItems = listOfNotNull(upSymbol),
-                longPressMenuFirst = hasCustom && (longPressList?.size ?: 0) > 1,
+                longPressMenuFirst = hasCustom && !longPressList.isNullOrEmpty(),
                 onLongPressSelect = onInput,
                 longPressTimeoutMillis = longPressMs,
                 onSwipeStateChange = onSwipeStateChange,

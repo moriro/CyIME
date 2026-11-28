@@ -73,7 +73,6 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     val follows = if (merged == null) QwertySwipeSymbols.follows(english, variant, followOverrides) else emptySet()
     var rowInput by remember { mutableStateOf(false) }
     var choosingPreset by remember { mutableStateOf(false) }
-    var copying by remember { mutableStateOf(false) }
     // 正在弹框编辑的键；null 表示没有打开编辑框。
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var values by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -205,14 +204,16 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
             busy = false
         }
     }
-    // 一页一个页签；手写两条栏合成一页（用户 11-16：手写不该拆成两个）。
-    val sideTargets = SideSymbolTarget.entries.filter { sideSymbolPage(it) == it }
+    // 数字行已在 26 键预览中直接编辑，避免与旧的侧栏数字行重复冲突。
+    val sideTargets = SideSymbolTarget.entries.filter {
+        sideSymbolPage(it) == it && it != SideSymbolTarget.NUMBER_ROW
+    }
     val side = SideSymbolTarget.entries.firstOrNull { it.key == sideTarget }?.let(::sideSymbolPage)
-    // 布局版本存的是 26 键 52 个位置，中文26键、英文26键各存各的（11-09 用户：英文布局没设计完没法存）。
+        ?.takeUnless { it == SideSymbolTarget.NUMBER_ROW }
     val versionsAvailable = side == null && merged == null
     val tabName = side?.let(::sideSymbolPageLabel) ?: customLayout?.name ?: if (fourteen) "中文14键"
         else "${if (english) "英文26键" else "中文26键"}（${variant.label}）"
-    KeyboardSettingsScaffold("按键符号", ::back, preview = true, actions = {
+    KeyboardSettingsScaffold("按键扩展", ::back, preview = true, actions = {
         Box {
             IconButton(onClick = { menu = true }, enabled = !busy, modifier = Modifier.testTag("symbol-menu")) {
                 Icon(Icons.Default.MoreVert, "更多")
@@ -287,6 +288,14 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
                 SettingsPreferences.setSwipeUpHintsEnabled(context, it) }
             SymbolSwitchRow("下方角标提示", "显示按键左下角的小符号", hints.down, "symbol-switch-down") {
                 SettingsPreferences.setSwipeDownHintsEnabled(context, it) }
+            if (!english) {
+                val followWidthAll = follows.isNotEmpty()
+                SymbolSwitchRow("跟随全角半角", "中文模式下按当前全角/半角自动转换按键扩展符号", followWidthAll, "symbol-switch-follow-width") { on ->
+                    val nextFollows = if (on) QwertySwipeSymbols.slotIds.associateWith { QwertySwipeSymbols.hasWidthPair(values[it].orEmpty()) }
+                        else QwertySwipeSymbols.slotIds.associateWith { false }
+                    persist(values, swipes, if (on) "已开启跟随全角半角" else "已关闭跟随全角半角", nextFollows)
+                }
+            }
             Text("正在编辑「${variant.label}」这一套。", modifier = Modifier.testTag("symbol-variant"),
                 style = MaterialTheme.typography.bodyMedium)
         }
@@ -398,11 +407,9 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
         }
         if (merged == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
             OutlinedButton(onClick = { rowInput = true; message = "" }, enabled = loaded && !busy,
-                modifier = Modifier.testTag("symbol-row-input")) { Text("代码编辑") }
+                modifier = Modifier.testTag("symbol-row-input")) { Text("编辑") }
             OutlinedButton(onClick = { choosingPreset = true; message = "" }, enabled = loaded && !busy,
                 modifier = Modifier.testTag("symbol-presets")) { Text("预设方案") }
-            OutlinedButton(onClick = { copying = true; message = "" }, enabled = loaded && !busy,
-                modifier = Modifier.testTag("symbol-copy")) { Text("从另一套复制") }
         }
     }
     if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall,
@@ -418,16 +425,16 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
                 upperSlot = LetterSwipeBindings.upperDirection(reverseSwipe)
                     .takeUnless { inputSettings.symbolInputMode == SymbolInputMode.LONG_PRESS },
                 lowerSlot = LetterSwipeBindings.lowerDirection(reverseSwipe),
-                upShown = variant.showsUp, downShown = variant.showsDown,
-                followUp = ("up.$key" in follows).takeIf { merged == null && !english },
-                followDown = ("down.$key" in follows).takeIf { merged == null && !english },
                 onDismiss = { editing = null },
-                onDone = { up, down, nextExtras, nextSwipes, followUp, followDown ->
+                onDone = { up, down, nextExtras, nextSwipes ->
                     editing = null
                     val next = values + ("up.$key" to up) + ("down.$key" to down)
-                    var nextFollows = followOverrides
-                    if (followUp != null && followUp != ("up.$key" in follows)) nextFollows = nextFollows + ("up.$key" to followUp)
-                    if (followDown != null && followDown != ("down.$key" in follows)) nextFollows = nextFollows + ("down.$key" to followDown)
+                    val keepFollow = merged == null && !english && follows.isNotEmpty()
+                    val nextFollows = if (merged == null && !english) {
+                        followOverrides +
+                            ("up.$key" to (keepFollow && QwertySwipeSymbols.hasWidthPair(up))) +
+                            ("down.$key" to (keepFollow && QwertySwipeSymbols.hasWidthPair(down)))
+                    } else followOverrides
                     val nextLong = if (nextExtras.isEmpty()) longPressValues - key else longPressValues + (key to nextExtras)
                     if (next != values || nextLong != longPressValues || (nextSwipes != null && nextSwipes != swipes) || nextFollows != followOverrides)
                         persist(next, nextSwipes ?: swipes, "", nextFollows, nextLong, charKeyValues)
@@ -436,6 +443,8 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
             CharKeyConfigDialog(
                 key = key,
                 currentItems = charKeyValues[key].orEmpty(),
+                topGesture = topGesture,
+                bottomGesture = bottomGesture,
                 onDismiss = { editing = null },
                 onDone = { items ->
                     editing = null
@@ -452,7 +461,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
         onApply = { parsedEntries ->
             rowInput = false
             val applied = CustomKeySymbols.applySchemeEntries(parsedEntries, values)
-            persist(applied.qwertyValues, swipes, "已应用代码配置", followOverrides, applied.letterExtras, applied.charKeys)
+            persist(applied.qwertyValues, swipes, "已应用配置", followOverrides, applied.letterExtras, applied.charKeys)
         },
     )
     if (choosingPreset) KeySymbolPresetDialog(
@@ -469,38 +478,6 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
             }
         },
     )
-    if (copying) {
-        // 先选一套，再点「覆盖」才执行（用户 11-16：点了之后会怎么样不清楚）。
-        var source by remember { mutableStateOf<CornerVariant?>(null) }
-        AlertDialog(onDismissRequest = { copying = false }, modifier = Modifier.testTag("symbol-copy-dialog"),
-            title = { Text("从另一套复制") },
-            text = {
-                Column {
-                    Text("选一套复制到「${variant.label}」，这一套的符号会被覆盖。", style = MaterialTheme.typography.bodySmall)
-                    CornerVariant.entries.filter { it != variant }.forEach { other ->
-                        Row(Modifier.fillMaxWidth().testTag("symbol-copy:${other.id}").clickable { source = other }
-                            .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = source == other, onClick = null)
-                            Text(other.label, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(enabled = source != null, modifier = Modifier.testTag("symbol-copy-confirm"), onClick = {
-                val other = source ?: return@TextButton
-                copying = false
-                val en = english
-                scope.launch {
-                    val (copied, copiedFollows) = withContext(Dispatchers.IO) {
-                        KeysConfigHelper.qwertySymbolEditorValues(context, en, other) to
-                            QwertySwipeSymbols.follows(en, other, QwertySwipeSymbols.loadFollows(context, en, other))
-                    }
-                    persist(copied, swipes, "已把「${other.label}」这一套复制到「${variant.label}」",
-                        QwertySwipeSymbols.slotIds.associateWith { it in copiedFollows })
-                }
-            }) { Text("覆盖现在这一套") } },
-            dismissButton = { TextButton(onClick = { copying = false }) { Text("取消") } })
-    }
     if (confirmReset) AlertDialog(onDismissRequest = { confirmReset = false },
         title = { Text("「$tabName」恢复默认？") },
         confirmButton = { TextButton(onClick = {
@@ -548,56 +525,56 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
 private val FOURTEEN = InputLayout.MERGED14.id
 
 /**
- * 点一个键弹出的小框：上方、下方两个符号，26 键另有滑动动作。点「完成」才写入，「取消」不改。
- * [swipes] 为 null 时（14 键、自建布局）不显示滑动动作。
+ * 点一个键弹出的小框：单个扩展符号输入框（首项为上方、次项为下方、其余为长按菜单），下方预览标注方向。
  */
 @Composable
 private fun KeySymbolDialog(key: String, up: String, down: String, longPress: List<String>,
     topGesture: String, bottomGesture: String,
     swipes: Map<String, String>?, upperSlot: String?, lowerSlot: String,
-    upShown: Boolean = true, downShown: Boolean = true, followUp: Boolean? = null, followDown: Boolean? = null,
-    onDismiss: () -> Unit, onDone: (String, String, List<String>, Map<String, String>?, Boolean?, Boolean?) -> Unit) {
-    var upText by rememberSaveable(key) { mutableStateOf(up) }
-    var downText by rememberSaveable(key) { mutableStateOf(down) }
-    val initialLongText = remember(key, longPress) { KeySymbolConfigCodec.formatValue(longPress) }
-    var longText by rememberSaveable(key) { mutableStateOf(initialLongText) }
-    val parsedLong = remember(longText) { KeySymbolConfigCodec.parseValue(longText).filter { it.isNotEmpty() }.distinct() }
-    var upFollows by rememberSaveable(key) { mutableStateOf(followUp == true) }
-    var downFollows by rememberSaveable(key) { mutableStateOf(followDown == true) }
+    onDismiss: () -> Unit, onDone: (String, String, List<String>, Map<String, String>?) -> Unit) {
+    val initialList = remember(key, up, down, longPress) {
+        val raw = mutableListOf(up, down)
+        raw.addAll(longPress)
+        while (raw.isNotEmpty() && raw.last().isEmpty()) raw.removeAt(raw.lastIndex)
+        raw
+    }
+    val initialText = remember(key, initialList) { KeySymbolConfigCodec.formatValue(initialList) }
+    var configText by rememberSaveable(key) { mutableStateOf(initialText) }
+    val parsed = remember(configText) { KeySymbolConfigCodec.parseValue(configText) }
+    val nextUp = parsed.getOrNull(0).orEmpty()
+    val nextDown = parsed.getOrNull(1).orEmpty()
+    val nextLong = remember(parsed) { parsed.drop(2).filter { it.isNotEmpty() }.distinct() }
     var swipeDraft by remember(key) { mutableStateOf(swipes) }
     fun shadowedBy(slot: String?): String? = slot?.let { swipeDraft?.get("${key.lowercase()}.$it") }
-        ?.let { "现在是「${LetterSwipeBindings.label(it)}」，清掉下面的滑动动作才输入符号" }
-    val upNote = shadowedBy(upperSlot)
-    val downNote = shadowedBy(lowerSlot)
-    fun finish() = onDone(upText, downText, parsedLong, swipeDraft, upFollows.takeIf { followUp != null }, downFollows.takeIf { followDown != null })
-    val changed = upText != up || downText != down || parsedLong != longPress || swipeDraft != swipes ||
-        (followUp != null && upFollows != (followUp == true)) || (followDown != null && downFollows != (followDown == true))
+        ?.let { "当前已绑定「${LetterSwipeBindings.label(it)}」，清掉滑动动作后才输入符号" }
+    val note = shadowedBy(upperSlot) ?: shadowedBy(lowerSlot)
+    fun finish() = onDone(nextUp, nextDown, nextLong, swipeDraft)
+    val changed = nextUp != up || nextDown != down || nextLong != longPress || swipeDraft != swipes
     var leaving by remember(key) { mutableStateOf(false) }
     AlertDialog(onDismissRequest = { if (changed) leaving = true else onDismiss() }, modifier = Modifier.testTag("symbol-editor-dialog"),
         title = { Text(key.uppercase()) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = upText, onValueChange = { upText = it }, singleLine = true,
-                    label = { Text("上方（$topGesture）" + if (upShown) "" else "，键盘上不显示") }, placeholder = { Text("留空不放符号") },
-                    supportingText = upNote?.let { { Text(it) } },
-                    modifier = Modifier.fillMaxWidth().testTag("symbol-editor-up"))
-                if (followUp != null) FollowWidthRow(upText, upFollows, "symbol-editor-up-follow") { upFollows = it }
-                OutlinedTextField(value = downText, onValueChange = { downText = it }, singleLine = true,
-                    label = { Text("下方（$bottomGesture）" + if (downShown) "" else "，键盘上不显示") }, placeholder = { Text("留空不放符号") },
-                    supportingText = downNote?.let { { Text(it) } },
-                    modifier = Modifier.fillMaxWidth().testTag("symbol-editor-down"))
-                if (followDown != null) FollowWidthRow(downText, downFollows, "symbol-editor-down-follow") { downFollows = it }
-                OutlinedTextField(value = longText, onValueChange = { longText = it }, singleLine = true,
-                    label = { Text("长按更多符号") },
+                OutlinedTextField(
+                    value = configText,
+                    onValueChange = { configText = it },
+                    singleLine = true,
+                    label = { Text("扩展符号") },
                     placeholder = { Text("单字连写或 ; 分隔，支持 \\s \\w \\t \\uXXXX") },
                     supportingText = {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("默认单字拆分，含 ; 时按 ; 分隔，\\ 转义", style = MaterialTheme.typography.bodySmall)
-                            if (parsedLong.isNotEmpty()) {
+                            Text(note ?: "默认单字拆分，含 ; 按 ; 分隔，\\ 转义", style = MaterialTheme.typography.bodySmall)
+                            if (parsed.any { it.isNotEmpty() }) {
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    parsedLong.forEach { sym ->
+                                    parsed.forEachIndexed { idx, sym ->
+                                        if (sym.isEmpty()) return@forEachIndexed
+                                        val prefix = when (idx) {
+                                            0 -> "$topGesture "
+                                            1 -> "$bottomGesture "
+                                            else -> ""
+                                        }
                                         Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                                            Text(KeySymbolConfigCodec.displayLabel(sym),
+                                            Text(prefix + KeySymbolConfigCodec.displayLabel(sym),
                                                 Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                 style = MaterialTheme.typography.labelMedium)
                                         }
@@ -606,7 +583,8 @@ private fun KeySymbolDialog(key: String, up: String, down: String, longPress: Li
                             }
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().testTag("symbol-editor-long-press"))
+                    modifier = Modifier.fillMaxWidth().testTag("symbol-editor-long-press"),
+                )
                 swipeDraft?.let { current ->
                     LetterSwipeEditor(key, current) { slot, binding ->
                         swipeDraft = if (binding.isEmpty()) current - slot else current + (slot to binding)
@@ -624,6 +602,8 @@ private fun KeySymbolDialog(key: String, up: String, down: String, longPress: Li
 private fun CharKeyConfigDialog(
     key: String,
     currentItems: List<String>,
+    topGesture: String,
+    bottomGesture: String,
     onDismiss: () -> Unit,
     onDone: (List<String>) -> Unit,
 ) {
@@ -633,17 +613,17 @@ private fun CharKeyConfigDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("char-key-editor-dialog"),
-        title = { Text("按键「$key」符号配置") },
+        title = { Text("按键「$key」扩展符号") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
                     singleLine = true,
-                    label = { Text("滑动与长按配置") },
+                    label = { Text("扩展符号") },
                     placeholder = { Text("如 ¹½⅓¼⅛ 或 。;……;？;！") },
                     supportingText = {
-                        Text("前两项对应上滑与下滑，全部项长按弹出；单字直接连写，多字用 ; 分隔，\\ 转义，留空恢复默认")
+                        Text("默认单字拆分，含 ; 按 ; 分隔，\\ 转义，留空恢复默认")
                     },
                     modifier = Modifier.fillMaxWidth().testTag("char-key-editor-input"),
                 )
@@ -652,8 +632,8 @@ private fun CharKeyConfigDialog(
                         parsed.forEachIndexed { idx, sym ->
                             if (sym.isEmpty()) return@forEachIndexed
                             val prefix = when (idx) {
-                                0 -> "上 "
-                                1 -> "下 "
+                                0 -> "$topGesture "
+                                1 -> "$bottomGesture "
                                 else -> ""
                             }
                             Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
@@ -686,7 +666,7 @@ private fun KeySymbolCodeDialog(
     AlertDialog(
         onDismissRequest = { if (code != initialCode) leaving = true else onDismiss() },
         modifier = Modifier.testTag("symbol-rows-dialog"),
-        title = { Text("代码编辑") },
+        title = { Text("编辑") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("每行 key = value，# 为注释。默认单字拆分，含 ; 按 ; 分隔，支持 \\\\ \\; \\s \\w \\t \\uXXXX。",
@@ -788,16 +768,6 @@ private fun SymbolSwitchRow(title: String, description: String, checked: Boolean
         }
         Switch(checked = checked, onCheckedChange = null, enabled = enabled, colors = settingsSwitchColors())
     }
-}
-
-/** 一格符号的「跟随全角半角」：有全角、半角两种写法才能开，说明里写出两种写法各是什么。 */
-@Composable
-private fun FollowWidthRow(symbol: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
-    val paired = QwertySwipeSymbols.hasWidthPair(symbol)
-    SymbolSwitchRow("跟随全角半角",
-        if (paired) "全角时出 ${QwertySwipeSymbols.width(symbol, true)}，半角时出 ${QwertySwipeSymbols.width(symbol, false)}"
-        else "这个符号只有一种写法，全角半角都出它",
-        checked && paired, tag, enabled = paired, onChange = onChange)
 }
 
 @Composable

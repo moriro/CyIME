@@ -170,9 +170,9 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
     val page = Modifier.fillMaxSize().padding(paddingValues).imePadding()
     if (id == null) {
         com.kingzcheung.xime.ui.settings.LayoutMenuManagement(initialLanguage, message, page) {
-            SettingsSection(title = "按键符号") {
-                SettingsListRow("26键", "固定字母排列 · 各输入方案共用符号") {
-                    TextButton(onClick = { symbols = true }) { Text("编辑符号") }
+            SettingsSection(title = "按键扩展") {
+                SettingsListRow("26键", "固定字母排列 · 各输入方案共用扩展符号") {
+                    TextButton(onClick = { symbols = true }) { Text("编辑扩展") }
                 }
             }
             SettingsSection(title = "我的布局") {

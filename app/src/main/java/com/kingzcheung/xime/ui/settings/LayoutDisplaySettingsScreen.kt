@@ -148,11 +148,6 @@ private fun LayoutDisplayPage(
                             perOrientation = it; com.kingzcheung.xime.settings.OrientationLayouts.setEnabled(context, it)
                         })
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    SettingsItem(Icons.TwoTone.EmojiSymbols, "按键符号", "按键角标、侧栏和数字行的符号",
-                        onClick = { context.startActivity(android.content.Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java)
-                            .putExtra("edit_symbols", true)) },
-                        showArrow = true)
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     var punctuationCandidate by remember {
                         mutableStateOf(SettingsPreferences.isPunctuationCommitsCandidateEnabled(context))
                     }
@@ -925,7 +920,7 @@ private fun FixedBottomCalibrationSettings() {
 internal val LayoutDisplayPages = listOf(
     Triple("bottom_gap", "底部留白校准", "调整键盘底排的高度"),
     Triple("candidates", "候选词", "字号、注释、按钮、编码显示"),
-    Triple("gestures", "按键与手势", "角标、删除键、空格、光标"),
+    Triple("gestures", "键盘手势", "角标手势、删除键、空格、光标"),
     // 不在首页列出，从「按键与手势」最下面进入。
     Triple("key_tips", "按键技巧", "Shift、Ctrl、空格、删除键的小技巧"),
 )
@@ -1001,8 +996,8 @@ internal fun KeyboardAppearanceSettings() {
                         )
                         // 图例：上面三个开关和这里的不透明度一起实时变化；怎么输入角标在「按键与手势」。
                         KeyFaceHintsLegend(keyPrefs.swipeUpHints, keyPrefs.swipeDownHints, keyPrefs.doublePinyinKeyHints, cornerOpacity)
-                        SettingsNote("角标的输入方式见「按键与手势 › 按键角标的符号和数字」",
-                            jumps = listOf("按键与手势 › 按键角标的符号和数字"))
+                        SettingsNote("角标的输入方式见「键盘手势 › 按键角标的符号和数字」",
+                            jumps = listOf("键盘手势 › 按键角标的符号和数字"))
                     }
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 16.dp),

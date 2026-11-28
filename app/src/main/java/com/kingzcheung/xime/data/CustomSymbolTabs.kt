@@ -21,21 +21,22 @@ data class CustomSymbolTab(
     val title: String,
     val icon: String,
     val sections: List<SymbolSection>,
+    /** 每行显示数量，0 表示自动分配。 */
+    val perLine: Int = 0,
 )
 
 /**
  * 自定义符号分类的方案文本编解码与本地存储。
  *
- * 方案格式示例：
+ * 方案格式：
  * ```
- * @title = 常用箭头
- * @icon = ↣
+ * @title = 常用
+ * @icon = ★
+ * @perline = 0    # 每行显示数量，0 自动分配
  *
- * [基础]
- * ←→↑↓↔↕
- *
- * [长按变体]
- * →|⇒|➜|➤
+ * [子分类1] # 统一用 ; 分隔，首项为主符号，其余为长按变体
+ * 1;¹;₁;
+ * 2;²;₂;
  * ```
  */
 object CustomSymbolTabs {
@@ -44,12 +45,16 @@ object CustomSymbolTabs {
 
     const val TEMPLATE_CODE =
         "@title = 自定义\n" +
-        "@icon = ★\n\n" +
-        "[常用]\n" +
-        "★☆✦✧♡♥\n" +
-        "→|⇒|➜|➤\n\n" +
-        "[短语]\n" +
-        "……;——;\\u3000"
+        "@icon = ★\n" +
+        "@perline = 0 # 每行显示数量，0 自动分配\n\n" +
+        "[数字变体]\n" +
+        "1;¹;₁;①;\n" +
+        "2;²;₂;②;\n" +
+        "3;³;₃;③;\n\n" +
+        "[箭头与符号]\n" +
+        "→;⇒;➜;➤;\n" +
+        "★;☆;✦;✧;\n" +
+        "……;——;\\u3000;"
 
     fun parseTabCode(
         code: String,
@@ -57,53 +62,58 @@ object CustomSymbolTabs {
     ): CustomSymbolTab? {
         var title = ""
         var icon = ""
+        var perLine = 0
         var currentSection = ""
         val sectionOrder = mutableListOf<String>()
         val sectionItems = linkedMapOf<String, MutableList<SymbolEntry>>()
 
-        fun addEntries(entries: List<SymbolEntry>) {
-            if (entries.isEmpty()) return
+        fun addEntry(entry: SymbolEntry) {
             val bucket = sectionItems.getOrPut(currentSection) {
                 sectionOrder += currentSection
                 mutableListOf()
             }
-            bucket.addAll(entries)
+            bucket += entry
         }
 
         for (rawLine in code.lineSequence()) {
             val trimmed = rawLine.trim()
             if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("//")) continue
-            if (trimmed.startsWith("[") && trimmed.endsWith("]") && trimmed.length >= 2) {
-                currentSection = trimmed.substring(1, trimmed.length - 1).trim()
+
+            val headerCandidate = stripTrailingComment(trimmed)
+            if (headerCandidate.startsWith("[") && headerCandidate.endsWith("]") && headerCandidate.length >= 2) {
+                currentSection = headerCandidate.substring(1, headerCandidate.length - 1).trim()
                 continue
             }
-            val metaEq = trimmed.indexOf('=')
-            if (metaEq > 0) {
-                val key = trimmed.substring(0, metaEq).trim().lowercase()
-                val value = trimmed.substring(metaEq + 1).trim()
-                when (key) {
-                    "@title", "title", "@name", "name" -> {
-                        if (value.isNotEmpty()) title = value
-                        continue
-                    }
-                    "@icon", "icon", "@label", "label" -> {
-                        if (value.isNotEmpty()) icon = value
-                        continue
+
+            if (trimmed.startsWith("@")) {
+                val eq = headerCandidate.indexOf('=')
+                if (eq > 0) {
+                    val key = headerCandidate.substring(0, eq).trim().lowercase()
+                    val value = headerCandidate.substring(eq + 1).trim()
+                    when (key) {
+                        "@title", "@name" -> {
+                            if (value.isNotEmpty()) title = value
+                            continue
+                        }
+                        "@icon", "@label" -> {
+                            if (value.isNotEmpty()) icon = value
+                            continue
+                        }
+                        "@perline" -> {
+                            perLine = value.toIntOrNull()?.coerceIn(0, 12) ?: 0
+                            continue
+                        }
                     }
                 }
             }
-            if (containsUnescapedPipe(trimmed)) {
-                val parts = splitUnescapedPipe(trimmed)
-                    .map { decodePipeSegment(it) }
-                    .filter { it.isNotEmpty() }
-                if (parts.isNotEmpty()) {
-                    val primary = parts.first()
-                    val variants = parts.distinct()
-                    addEntries(listOf(SymbolEntry(primary, if (variants.size > 1) variants else emptyList())))
-                }
-            } else {
-                val symbols = KeySymbolConfigCodec.parseValue(trimmed)
-                addEntries(symbols.map { SymbolEntry(it) })
+
+            val parts = splitUnescapedSemicolon(trimmed)
+                .map { decodeToken(it) }
+                .filter { it.isNotEmpty() }
+            if (parts.isNotEmpty()) {
+                val primary = parts.first()
+                val variants = parts.distinct()
+                addEntry(SymbolEntry(primary, if (variants.size > 1) variants else emptyList()))
             }
         }
 
@@ -113,7 +123,7 @@ object CustomSymbolTabs {
             else SymbolSection(
                 title = secTitle.ifEmpty { "常用" },
                 items = items,
-                wide = items.any { it.primary.length >= 4 },
+                wide = perLine == 0 && items.any { it.primary.length >= 4 },
             )
         }
         if (sections.isEmpty()) return null
@@ -125,35 +135,37 @@ object CustomSymbolTabs {
             title = resolvedTitle,
             icon = resolvedIcon,
             sections = sections,
+            perLine = perLine,
         )
     }
 
-    fun formatTabCode(title: String, icon: String, sections: List<SymbolSection>): String {
+    fun formatTabCode(
+        title: String,
+        icon: String,
+        sections: List<SymbolSection>,
+        perLine: Int = 0,
+    ): String {
         val sb = StringBuilder()
         sb.append("@title = ").append(title).append('\n')
         sb.append("@icon = ").append(icon).append('\n')
+        sb.append("@perline = ").append(perLine.coerceIn(0, 12)).append('\n')
         for (section in sections) {
             if (section.items.isEmpty()) continue
             sb.append('\n')
             if (section.title.isNotBlank()) {
                 sb.append('[').append(section.title).append("]\n")
             }
-            val plainBuffer = mutableListOf<String>()
-            fun flushPlain() {
-                if (plainBuffer.isEmpty()) return
-                sb.append(KeySymbolConfigCodec.formatValue(plainBuffer)).append('\n')
-                plainBuffer.clear()
-            }
             for (entry in section.items) {
-                if (entry.variants.size > 1) {
-                    flushPlain()
-                    val parts = (listOf(entry.primary) + entry.variants).distinct()
-                    sb.append(parts.joinToString("|") { encodePipeSegment(it) }).append('\n')
+                val parts = if (entry.variants.size > 1) {
+                    (listOf(entry.primary) + entry.variants).distinct()
                 } else {
-                    plainBuffer += entry.primary
+                    listOf(entry.primary)
                 }
+                sb.append(
+                    parts.mapIndexed { idx, part -> encodeToken(part, lineStart = idx == 0) }
+                        .joinToString(";")
+                ).append(";\n")
             }
-            flushPlain()
         }
         return sb.toString().trimEnd()
     }
@@ -191,6 +203,7 @@ object CustomSymbolTabs {
             obj.put("id", tab.id)
             obj.put("title", tab.title)
             obj.put("icon", tab.icon)
+            obj.put("perLine", tab.perLine)
             val secs = JSONArray()
             for (sec in tab.sections) {
                 val secObj = JSONObject()
@@ -225,6 +238,7 @@ object CustomSymbolTabs {
                     val id = obj.optString("id").takeIf { it.isNotEmpty() } ?: continue
                     val title = obj.optString("title").ifBlank { "自定义" }
                     val icon = obj.optString("icon").ifBlank { title.take(2) }
+                    val perLine = obj.optInt("perLine", 0).coerceIn(0, 12)
                     val secsArr = obj.optJSONArray("sections") ?: continue
                     val sections = buildList {
                         for (j in 0 until secsArr.length()) {
@@ -252,25 +266,28 @@ object CustomSymbolTabs {
                             if (entries.isNotEmpty()) add(SymbolSection(secTitle, entries, wide))
                         }
                     }
-                    if (sections.isNotEmpty()) add(CustomSymbolTab(id, title, icon, sections))
+                    if (sections.isNotEmpty()) add(CustomSymbolTab(id, title, icon, sections, perLine))
                 }
             }
         }.getOrDefault(emptyList())
     }
 
-    private fun containsUnescapedPipe(s: String): Boolean {
+    private fun stripTrailingComment(line: String): String {
         var i = 0
-        while (i < s.length) {
-            when (s[i]) {
-                '\\' -> i += 2
-                '|' -> return true
-                else -> i++
+        while (i < line.length) {
+            if (line[i] == '\\' && i + 1 < line.length) {
+                i += 2
+                continue
             }
+            if (line[i] == '#' && (i == 0 || line[i - 1].isWhitespace())) {
+                return line.substring(0, i).trimEnd()
+            }
+            i++
         }
-        return false
+        return line
     }
 
-    private fun splitUnescapedPipe(s: String): List<String> {
+    private fun splitUnescapedSemicolon(s: String): List<String> {
         val result = mutableListOf<String>()
         val cur = StringBuilder()
         var i = 0
@@ -279,7 +296,7 @@ object CustomSymbolTabs {
             if (c == '\\' && i + 1 < s.length) {
                 cur.append(c).append(s[i + 1])
                 i += 2
-            } else if (c == '|') {
+            } else if (c == ';') {
                 result += cur.toString()
                 cur.clear()
                 i++
@@ -292,19 +309,29 @@ object CustomSymbolTabs {
         return result
     }
 
-    private fun decodePipeSegment(raw: String): String {
+    private fun decodeToken(raw: String): String {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ""
-        val normalized = trimmed.replace("\\|", "|").replace(";", "\\;")
-        return KeySymbolConfigCodec.parseValue("$normalized;").firstOrNull().orEmpty()
+        return KeySymbolConfigCodec.parseValue("$trimmed;").firstOrNull().orEmpty()
     }
 
-    private fun encodePipeSegment(value: String): String {
+    private fun encodeToken(value: String, lineStart: Boolean = false): String {
         val sb = StringBuilder()
-        for (c in value) {
+        val escapeLeading = lineStart && (
+            value.startsWith("#") ||
+            value.startsWith("@") ||
+            value.startsWith("[") ||
+            value.startsWith("//")
+        )
+        for (i in value.indices) {
+            val c = value[i]
+            if (i == 0 && escapeLeading) {
+                sb.append('\\').append(c)
+                continue
+            }
             when (c) {
                 '\\' -> sb.append("\\\\")
-                '|' -> sb.append("\\|")
+                ';' -> sb.append("\\;")
                 ' ' -> sb.append("\\s")
                 '\u3000' -> sb.append("\\w")
                 '\t' -> sb.append("\\t")

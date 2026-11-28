@@ -30,15 +30,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.keyboard.CtrlShortcuts
 import com.kingzcheung.xime.settings.FrostedGlassConfig
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private const val CTRL_DOUBLE_TAP_MS = 220L
+
 /**
- * 符号键按住当 Ctrl（用户 10-24）。拖到字母上松手发 Ctrl+字母，拖法和 Shift 拖动一样；
- * 也可以另一根手指直接点字母（见 [ShiftSlideTargets.ctrlTap]），都是按下就生效。
- * 字母键的快捷键键面要按满 [holdMillis]（同长按）或拖出符号键才渐变出来，点一下开符号不闪（用户 10-31）。
- * 没拖动、没点过字母、在 [holdMillis] 内松手才是点按，打开符号面板；
- * 超过时限或拖出去以后松手都不打开，没落在字母上就什么都不做。
+ * 符号键按住当 Ctrl（用户 10-24）；快速双击上档为单次 Ctrl（再点一次或用一次恢复）。
  */
 internal fun Modifier.ctrlSymbolKeyGesture(
     targets: ShiftSlideTargets,
@@ -56,11 +55,18 @@ internal fun Modifier.ctrlSymbolKeyGesture(
     val shortcut by rememberUpdatedState(onShortcut)
     val pressed by rememberUpdatedState(onPressedChange)
     val scope = rememberCoroutineScope()
+    val pendingOpen = remember { arrayOfNulls<Job>(1) }
     onGloballyPositioned { bounds = Rect(dragSpace.point(it), it.size.toSize()) }.pointerInput(targets) {
         awaitEachGesture {
             // 先于键帽自己的手势拿到按下（Initial），键帽只负责画。
             val first = awaitFirstDown(pass = PointerEventPass.Initial)
             first.consume()
+            val wasLatched = targets.ctrlLatched
+            val isSecondTap = pendingOpen[0]?.isActive == true
+            if (isSecondTap) {
+                pendingOpen[0]?.cancel()
+                pendingOpen[0] = null
+            }
             pressed(true)
             down()
             targets.beginCtrl { shortcut(it) }
@@ -80,8 +86,14 @@ internal fun Modifier.ctrlSymbolKeyGesture(
                         (change.position - first.position).getDistance() > viewConfiguration.touchSlop
                     val target = if (dragged) targets.move(bounds, pointer) else null
                     if (!change.pressed) {
-                        if (dragged) target?.ctrl?.let(shortcut)
-                        else tap = !targets.ctrlUsed && change.uptimeMillis - first.uptimeMillis < hold
+                        if (dragged) {
+                            target?.ctrl?.let {
+                                shortcut(it)
+                                if (targets.ctrlLatched) targets.clearCtrlLatch()
+                            }
+                        } else {
+                            tap = !targets.ctrlUsed && change.uptimeMillis - first.uptimeMillis < hold
+                        }
                         break
                     }
                 }
@@ -90,7 +102,20 @@ internal fun Modifier.ctrlSymbolKeyGesture(
                 targets.finish()
                 pressed(false)
             }
-            if (tap) open()
+            if (tap) {
+                when {
+                    wasLatched -> targets.clearCtrlLatch()
+                    isSecondTap -> targets.latchCtrl { shortcut(it) }
+                    else -> {
+                        pendingOpen[0]?.cancel()
+                        pendingOpen[0] = scope.launch {
+                            delay(CTRL_DOUBLE_TAP_MS)
+                            pendingOpen[0] = null
+                            open()
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -150,17 +175,17 @@ internal fun CtrlSymbolKeyButton(
     // 键帽的 KeyButton 不接手势（由 ctrlSymbolKeyGesture 接），松手的「按键抬起震动」在这里给（用户 11-23）。
     val release by rememberUpdatedState(keyReleaseOrShared(null, hasPressFeedback = true))
     KeyButton(
-        // 按满时限、字母键换成快捷键键面时，这个键自己也写 Ctrl（用户 11-13：按住时就是真正的 Ctrl）；点一下开符号不变。
-        text = if (targets.ctrlFaces) "Ctrl" else text,
+        text = if (targets.ctrlFaces || targets.ctrlLatched) "Ctrl" else text,
         fontSize = 16.sp,
         onClick = {},
         backgroundColor = backgroundColor,
         textColor = textColor,
+        isHighlighted = targets.ctrlLatched,
         modifier = modifier.ctrlSymbolKeyGesture(targets, holdMillis, onPressDown, onOpenSymbols, onShortcut,
             onPressedChange = { pressed = it; if (!it) release?.invoke() }),
         shadowEnabled = shadowEnabled,
         shadowElevation = shadowElevation,
         shadowShapeRadius = shadowShapeRadius,
-        externalPressed = pressed,
+        externalPressed = pressed || targets.ctrlLatched,
     )
 }

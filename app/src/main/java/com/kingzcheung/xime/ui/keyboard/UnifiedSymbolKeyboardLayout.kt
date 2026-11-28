@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -49,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,6 +65,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -122,11 +125,13 @@ fun UnifiedSymbolKeyboardLayout(
     onHapticFeedback: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val clipboardManager = remember { ClipboardManager.getInstance(context) }
     val emojiCategories by ExtensionManager.emojiCategoriesFlow.collectAsStateWithLifecycle()
 
     var customTabs by remember { mutableStateOf(CustomSymbolTabs.load(context)) }
     var tabAtBottom by remember { mutableStateOf(SettingsPreferences.isSymbolTabAtBottom(context)) }
+    var returnAfterPick by remember { mutableStateOf(SettingsPreferences.isSymbolReturnAfterPickEnabled(context)) }
     var recentSymbols by remember {
         mutableStateOf(RecentUsageStore.get(context, RecentUsageStore.KEY_RECENT_SYMBOLS))
     }
@@ -158,6 +163,8 @@ fun UnifiedSymbolKeyboardLayout(
     var variantPicker by remember { mutableStateOf<SymbolVariantPicker?>(null) }
     var showTabManager by remember { mutableStateOf(false) }
     val panelCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    // 仅追踪宽度 dp，避免纵向拖拽拉高面板时触发整页重组导致卡顿
+    var measuredWidthDp by remember { mutableIntStateOf(360) }
 
     LaunchedEffect(pagerState.currentPage, tabs.size) {
         variantPicker = null
@@ -186,7 +193,7 @@ fun UnifiedSymbolKeyboardLayout(
         val updated = RecentUsageStore.record(context, RecentUsageStore.KEY_RECENT_SYMBOLS, symbol)
         if (!onRecentPage) recentSymbols = updated
         if (preserveWidth) onSelectExact(symbol) else onSelect(symbol)
-        if (SettingsPreferences.isSymbolReturnAfterPickEnabled(context)) onBack()
+        if (returnAfterPick) onBack()
     }
 
     fun commitEmoji(emoji: String) {
@@ -194,6 +201,7 @@ fun UnifiedSymbolKeyboardLayout(
         val updated = RecentUsageStore.record(context, RecentUsageStore.KEY_RECENT_EMOJIS, emoji)
         if (!onRecentPage) recentEmojis = updated
         onSelectExact(emoji)
+        if (returnAfterPick) onBack()
     }
 
     fun commitKaomoji(face: String) {
@@ -203,6 +211,7 @@ fun UnifiedSymbolKeyboardLayout(
         if (pickedKaomoji.size >= 32) pickedKaomoji.removeFirst()
         pickedKaomoji.addLast(face)
         onSelectExact(face)
+        if (returnAfterPick) onBack()
     }
 
     fun openVariantPicker(
@@ -276,6 +285,10 @@ fun UnifiedSymbolKeyboardLayout(
             .keyboardPanelBackground(backgroundColor)
             .padding(bottom = bottomPaddingDp.dp)
             .onPlaced { panelCoords[0] = it }
+            .onSizeChanged { size ->
+                val wDp = (size.width / density.density).roundToInt().coerceAtLeast(180)
+                if (wDp != measuredWidthDp) measuredWidthDp = wDp
+            }
             .testTag("unified-symbol-panel"),
     ) {
         Column(Modifier.fillMaxSize()) {
@@ -301,107 +314,104 @@ fun UnifiedSymbolKeyboardLayout(
                 }
             }
 
-            BoxWithConstraints(
+            val panelWidthDp = measuredWidthDp.toFloat()
+            val columns = (panelWidthDp / 44f).toInt().coerceIn(6, 10)
+            val cellHeightDp = 44f
+            val symbolFontSize = keyLabelSizeSp(
+                "中",
+                KeyboardKeyMetrics.LabelSize.value,
+                panelWidthDp / columns,
+                cellHeightDp,
+                density.fontScale,
+                LocalKeyboardInputPreferences.current.keyTextScale,
+            ).sp
+
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 0,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-            ) {
-                val panelWidthDp = maxWidth.value.coerceAtLeast(1f)
-                val columns = (panelWidthDp / 44f).toInt().coerceIn(6, 10)
-                val cellHeightDp = 44f
-                val symbolFontSize = keyLabelSizeSp(
-                    "中",
-                    KeyboardKeyMetrics.LabelSize.value,
-                    panelWidthDp / columns,
-                    cellHeightDp,
-                    LocalDensity.current.fontScale,
-                    LocalKeyboardInputPreferences.current.keyTextScale,
-                ).sp
+                    .weight(1f)
+                    .testTag("unified-symbol-pages"),
+            ) { page ->
+                val tab = tabs.getOrNull(page) ?: return@HorizontalPager
+                val listState = rememberLazyListState()
+                val collapseModifier = Modifier.clipboardPanelCollapseGesture(
+                    enabled = variantPicker == null && !showTabManager,
+                ) { !listState.canScrollBackward }
 
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("unified-symbol-pages"),
-                ) { page ->
-                    val tab = tabs.getOrNull(page) ?: return@HorizontalPager
-                    val listState = rememberLazyListState()
-                    val collapseModifier = Modifier.clipboardPanelCollapseGesture(
-                        enabled = variantPicker == null && !showTabManager,
-                    ) { !listState.canScrollBackward }
+                when (tab.kind) {
+                    UnifiedTabKind.RECENT -> RecentUnifiedPage(
+                        recentEmojis = recentEmojis,
+                        recentKaomoji = recentKaomoji,
+                        recentSymbols = recentSymbols,
+                        columns = columns,
+                        cellHeightDp = cellHeightDp,
+                        symbolFontSize = symbolFontSize,
+                        textColor = textColor,
+                        listState = listState,
+                        modifier = collapseModifier,
+                        onSymbolClick = { commitSymbol(it, preserveWidth = false) },
+                        onSymbolLongClick = { sym, cell ->
+                            val variants = UnifiedSymbolCatalog.variantsFor(sym)
+                            openVariantPicker(variants, isEmoji = false, preserveWidth = false, cell = cell)
+                        },
+                        onEmojiClick = { commitEmoji(it) },
+                        onEmojiLongClick = { emoji, cell ->
+                            val variants = UnifiedSymbolCatalog.variantsFor(emoji)
+                            openVariantPicker(variants, isEmoji = true, preserveWidth = true, cell = cell)
+                        },
+                        onKaomojiClick = { commitKaomoji(it) },
+                    )
 
-                    when (tab.kind) {
-                        UnifiedTabKind.RECENT -> RecentUnifiedPage(
-                            recentSymbols = recentSymbols,
-                            recentEmojis = recentEmojis,
-                            recentKaomoji = recentKaomoji,
-                            columns = columns,
-                            cellHeightDp = cellHeightDp,
-                            symbolFontSize = symbolFontSize,
-                            textColor = textColor,
-                            listState = listState,
-                            modifier = collapseModifier,
-                            onSymbolClick = { commitSymbol(it, preserveWidth = false) },
-                            onSymbolLongClick = { sym, cell ->
-                                val variants = UnifiedSymbolCatalog.variantsFor(sym)
-                                openVariantPicker(variants, isEmoji = false, preserveWidth = false, cell = cell)
-                            },
-                            onEmojiClick = { commitEmoji(it) },
-                            onEmojiLongClick = { emoji, cell ->
-                                val variants = UnifiedSymbolCatalog.variantsFor(emoji)
-                                openVariantPicker(variants, isEmoji = true, preserveWidth = true, cell = cell)
-                            },
-                            onKaomojiClick = { commitKaomoji(it) },
-                        )
+                    UnifiedTabKind.EMOJI -> EmojiUnifiedPage(
+                        categories = emojiCategories,
+                        columns = columns,
+                        cellHeightDp = cellHeightDp,
+                        backgroundColor = backgroundColor,
+                        textColor = textColor,
+                        clipboardManager = clipboardManager,
+                        onEmojiClick = { commitEmoji(it) },
+                        onEmojiLongClick = { emoji, cell ->
+                            val variants = UnifiedSymbolCatalog.variantsFor(emoji)
+                            openVariantPicker(variants, isEmoji = true, preserveWidth = true, cell = cell)
+                        },
+                        onImageEmojiSelect = onImageEmojiSelect,
+                        listState = listState,
+                        modifier = collapseModifier,
+                    )
 
-                        UnifiedTabKind.EMOJI -> EmojiUnifiedPage(
-                            categories = emojiCategories,
-                            columns = columns,
-                            cellHeightDp = cellHeightDp,
-                            backgroundColor = backgroundColor,
-                            textColor = textColor,
-                            clipboardManager = clipboardManager,
-                            onEmojiClick = { commitEmoji(it) },
-                            onEmojiLongClick = { emoji, cell ->
-                                val variants = UnifiedSymbolCatalog.variantsFor(emoji)
-                                openVariantPicker(variants, isEmoji = true, preserveWidth = true, cell = cell)
-                            },
-                            onImageEmojiSelect = onImageEmojiSelect,
-                            listState = listState,
-                            modifier = collapseModifier,
-                        )
+                    UnifiedTabKind.KAOMOJI -> KaomojiUnifiedPage(
+                        panelWidthDp = panelWidthDp,
+                        textColor = textColor,
+                        listState = listState,
+                        modifier = collapseModifier,
+                        onKaomojiClick = { commitKaomoji(it) },
+                    )
 
-                        UnifiedTabKind.KAOMOJI -> KaomojiUnifiedPage(
-                            panelWidthDp = panelWidthDp,
-                            textColor = textColor,
-                            listState = listState,
-                            modifier = collapseModifier,
-                            onKaomojiClick = { commitKaomoji(it) },
-                        )
-
-                        UnifiedTabKind.SYMBOLS, UnifiedTabKind.CUSTOM -> SectionsSymbolPage(
-                            tabId = tab.id,
-                            sections = tab.sections,
-                            columns = columns,
-                            panelWidthDp = panelWidthDp,
-                            cellHeightDp = cellHeightDp,
-                            symbolFontSize = symbolFontSize,
-                            preserveWidth = tab.preserveWidth,
-                            textColor = textColor,
-                            listState = listState,
-                            modifier = collapseModifier,
-                            onSymbolClick = { commitSymbol(it, preserveWidth = tab.preserveWidth) },
-                            onSymbolLongClick = { entry, cell ->
-                                val variants = UnifiedSymbolCatalog.variantsFor(entry.primary, entry.variants)
-                                openVariantPicker(
-                                    variants = variants,
-                                    isEmoji = false,
-                                    preserveWidth = tab.preserveWidth,
-                                    cell = cell,
-                                )
-                            },
-                        )
-                    }
+                    UnifiedTabKind.SYMBOLS, UnifiedTabKind.CUSTOM -> SectionsSymbolPage(
+                        tabId = tab.id,
+                        sections = tab.sections,
+                        columns = if (tab.perLine > 0) tab.perLine.coerceIn(1, 12) else columns,
+                        perLineOverride = tab.perLine,
+                        panelWidthDp = panelWidthDp,
+                        cellHeightDp = cellHeightDp,
+                        symbolFontSize = symbolFontSize,
+                        preserveWidth = tab.preserveWidth,
+                        textColor = textColor,
+                        listState = listState,
+                        modifier = collapseModifier,
+                        onSymbolClick = { commitSymbol(it, preserveWidth = tab.preserveWidth) },
+                        onSymbolLongClick = { entry, cell ->
+                            val variants = UnifiedSymbolCatalog.variantsFor(entry.primary, entry.variants)
+                            openVariantPicker(
+                                variants = variants,
+                                isEmoji = false,
+                                preserveWidth = tab.preserveWidth,
+                                cell = cell,
+                            )
+                        },
+                    )
                 }
             }
 
@@ -429,11 +439,17 @@ fun UnifiedSymbolKeyboardLayout(
                 currentTab = currentTab,
                 customTabs = customTabs,
                 tabAtBottom = tabAtBottom,
+                returnAfterPick = returnAfterPick,
                 accentColor = accentColor,
                 onToggleTabPosition = {
                     val next = !tabAtBottom
                     tabAtBottom = next
                     SettingsPreferences.setSymbolTabAtBottom(context, next)
+                },
+                onToggleReturnAfterPick = {
+                    val next = !returnAfterPick
+                    returnAfterPick = next
+                    SettingsPreferences.setSymbolReturnAfterPickEnabled(context, next)
                 },
                 onCopyCurrentScheme = {
                     val code = currentTab?.let { UnifiedSymbolCatalog.exportTabCode(it) }
@@ -442,7 +458,7 @@ fun UnifiedSymbolKeyboardLayout(
                     Toast.makeText(context, "已复制分类方案到剪贴板", Toast.LENGTH_SHORT).show()
                 },
                 onCopyCustomTab = { tab ->
-                    val code = CustomSymbolTabs.formatTabCode(tab.title, tab.icon, tab.sections)
+                    val code = CustomSymbolTabs.formatTabCode(tab.title, tab.icon, tab.sections, tab.perLine)
                     copyTextToSystemClipboard(context, code)
                     Toast.makeText(context, "已复制「${tab.title}」方案", Toast.LENGTH_SHORT).show()
                 },
@@ -526,7 +542,7 @@ private fun UnifiedSymbolTabBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            // 左侧圆形返回按钮，风格对齐 Gboard 日语符号栏
+            // 左侧圆形返回按钮
             Box(
                 modifier = Modifier
                     .size(34.dp)
@@ -692,15 +708,15 @@ private fun SectionHeader(title: String, textColor: Color) {
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 2.dp),
+            .padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 2.dp),
     )
 }
 
 @Composable
 private fun RecentUnifiedPage(
-    recentSymbols: List<String>,
     recentEmojis: List<String>,
     recentKaomoji: List<String>,
+    recentSymbols: List<String>,
     columns: Int,
     cellHeightDp: Float,
     symbolFontSize: TextUnit,
@@ -713,13 +729,14 @@ private fun RecentUnifiedPage(
     onEmojiLongClick: (String, LayoutCoordinates) -> Unit,
     onKaomojiClick: (String) -> Unit,
 ) {
-    if (recentSymbols.isEmpty() && recentEmojis.isEmpty() && recentKaomoji.isEmpty()) {
+    if (recentEmojis.isEmpty() && recentKaomoji.isEmpty() && recentSymbols.isEmpty()) {
         PanelEmptyHint("暂无最近使用", textColor, Modifier.fillMaxSize())
         return
     }
-    val symRows = remember(recentSymbols, columns) { recentSymbols.chunked(columns) }
-    val emojiRows = remember(recentEmojis, columns) { recentEmojis.chunked(columns) }
-    val kaoRows = remember(recentKaomoji) { recentKaomoji.chunked(3) }
+    // 顺序：Emoji（最多 2 行）→ 颜文字（最多 4 行，每行 4 个）→ 符号（最多 2 行）
+    val emojiRows = remember(recentEmojis, columns) { recentEmojis.take(columns * 2).chunked(columns) }
+    val kaoRows = remember(recentKaomoji) { packWideRows(recentKaomoji, 4).take(4) }
+    val symRows = remember(recentSymbols, columns) { recentSymbols.take(columns * 2).chunked(columns) }
 
     LazyColumn(
         state = listState,
@@ -728,32 +745,12 @@ private fun RecentUnifiedPage(
             .testTag("unified-grid:recent"),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
     ) {
-        if (symRows.isNotEmpty()) {
-            item(key = "hdr_sym") { SectionHeader("最近符号", textColor) }
-            items(symRows) { row ->
-                Row(Modifier.fillMaxWidth()) {
-                    row.forEach { sym ->
-                        val hasVariants = remember(sym) { UnifiedSymbolCatalog.variantsFor(sym).size > 1 }
-                        BorderlessSymbolCell(
-                            label = KeySymbolConfigCodec.displayLabel(sym),
-                            fontSize = symbolFontSize,
-                            textColor = textColor,
-                            hasVariants = hasVariants,
-                            onClick = { onSymbolClick(sym) },
-                            onLongClick = if (hasVariants) { coords -> onSymbolLongClick(sym, coords) } else null,
-                            modifier = Modifier.weight(1f).height(cellHeightDp.dp),
-                        )
-                    }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
         if (emojiRows.isNotEmpty()) {
-            item(key = "hdr_emoji") { SectionHeader("最近表情", textColor) }
-            items(emojiRows) { row ->
+            item(key = "hdr_emoji") { SectionHeader("Emoji", textColor) }
+            itemsIndexed(emojiRows, key = { idx, _ -> "re_$idx" }) { _, row ->
                 Row(Modifier.fillMaxWidth()) {
                     row.forEach { emoji ->
-                        val hasVariants = remember(emoji) { UnifiedSymbolCatalog.variantsFor(emoji).size > 1 }
+                        val hasVariants = UnifiedSymbolCatalog.hasVariants(emoji)
                         BorderlessEmojiCell(
                             emoji = emoji,
                             cellHeightDp = cellHeightDp,
@@ -769,28 +766,58 @@ private fun RecentUnifiedPage(
             }
         }
         if (kaoRows.isNotEmpty()) {
-            item(key = "hdr_kao") { SectionHeader("最近颜文字", textColor) }
-            items(kaoRows) { row ->
+            item(key = "hdr_kao") { SectionHeader("颜文字", textColor) }
+            itemsIndexed(kaoRows, key = { idx, _ -> "rk_$idx" }) { _, row ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        .padding(vertical = 1.5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    row.forEach { face ->
+                    var used = 0
+                    row.forEach { (face, span) ->
+                        used += span
                         WideSymbolChip(
                             text = face,
                             textColor = textColor,
                             onClick = { onKaomojiClick(face) },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(span.toFloat()),
                         )
                     }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    if (used < 4) Spacer(Modifier.weight((4 - used).toFloat()))
+                }
+            }
+        }
+        if (symRows.isNotEmpty()) {
+            item(key = "hdr_sym") { SectionHeader("符号", textColor) }
+            itemsIndexed(symRows, key = { idx, _ -> "rs_$idx" }) { _, row ->
+                Row(Modifier.fillMaxWidth()) {
+                    row.forEach { sym ->
+                        val hasVariants = UnifiedSymbolCatalog.hasVariants(sym)
+                        BorderlessSymbolCell(
+                            label = KeySymbolConfigCodec.displayLabel(sym),
+                            fontSize = symbolFontSize,
+                            textColor = textColor,
+                            hasVariants = hasVariants,
+                            onClick = { onSymbolClick(sym) },
+                            onLongClick = if (hasVariants) { coords -> onSymbolLongClick(sym, coords) } else null,
+                            modifier = Modifier.weight(1f).height(cellHeightDp.dp),
+                        )
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
     }
 }
+
+private data class PreparedEmojiCategory(
+    val category: EmojiCategory,
+    val emojiRows: List<List<String>>,
+    val pluginRows: List<List<com.kingzcheung.xime.plugin.core.api.PluginResultItem>>,
+    val pluginCols: Int,
+    val pluginItemHeight: Int,
+)
 
 @Composable
 private fun EmojiUnifiedPage(
@@ -807,10 +834,23 @@ private fun EmojiUnifiedPage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val ordered = remember(categories) {
-        categories.filter { !it.isPlugin } + categories.filter { it.isPlugin }
+    val prepared = remember(categories, columns) {
+        val ordered = categories.filter { !it.isPlugin } + categories.filter { it.isPlugin }
+        ordered.map { cat ->
+            val pluginItems = cat.emojiItems
+            if (cat.isPlugin && pluginItems != null && pluginItems.isNotEmpty()) {
+                val hasImages = pluginItems.any { it.imageUrl != null }
+                val cols = if (cat.layoutColumns > 0) cat.layoutColumns
+                else if (hasImages) (columns / 2).coerceAtLeast(3) else columns
+                val itemHeight = if (cat.layoutItemHeightDp > 0) cat.layoutItemHeightDp
+                else if (hasImages) 58 else 40
+                PreparedEmojiCategory(cat, emptyList(), pluginItems.chunked(cols), cols, itemHeight)
+            } else {
+                PreparedEmojiCategory(cat, cat.emojis.chunked(columns), emptyList(), columns, 40)
+            }
+        }
     }
-    if (ordered.isEmpty()) {
+    if (prepared.isEmpty()) {
         PanelEmptyHint("暂无表情", textColor, Modifier.fillMaxSize())
         return
     }
@@ -821,57 +861,50 @@ private fun EmojiUnifiedPage(
             .testTag("unified-grid:emoji"),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
     ) {
-        ordered.forEachIndexed { catIdx, category ->
-            val pluginItems = category.emojiItems
-            if (category.isPlugin && pluginItems != null && pluginItems.isNotEmpty()) {
+        prepared.forEachIndexed { catIdx, item ->
+            val category = item.category
+            if (item.pluginRows.isNotEmpty()) {
                 item(key = "plugin_hdr_$catIdx") { SectionHeader(category.name, textColor) }
-                val hasImages = pluginItems.any { it.imageUrl != null }
-                val cols = if (category.layoutColumns > 0) category.layoutColumns
-                else if (hasImages) (columns / 2).coerceAtLeast(3) else columns
-                val itemHeight = if (category.layoutItemHeightDp > 0) category.layoutItemHeightDp
-                else if (hasImages) 58 else 40
-                val rows = pluginItems.chunked(cols)
-                items(rows, key = { "p_${catIdx}_${it.firstOrNull()?.id ?: it.hashCode()}" }) { row ->
+                items(item.pluginRows, key = { "p_${catIdx}_${it.firstOrNull()?.id ?: it.hashCode()}" }) { row ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        row.forEach { item ->
+                        row.forEach { pluginItem ->
                             PluginEmojiButton(
-                                emojiItem = item,
+                                emojiItem = pluginItem,
                                 onClick = {
-                                    val imageUrl = item.imageUrl
+                                    val imageUrl = pluginItem.imageUrl
                                     when {
                                         imageUrl != null && onImageEmojiSelect != null -> onImageEmojiSelect(imageUrl)
                                         imageUrl != null -> {
-                                            val ok = clipboardManager.copyImageToSystemClipboard(imageUrl, item.text)
+                                            val ok = clipboardManager.copyImageToSystemClipboard(imageUrl, pluginItem.text)
                                             Toast.makeText(
                                                 context,
                                                 if (ok) "已复制表情，可粘贴发送" else "复制失败",
                                                 Toast.LENGTH_SHORT,
                                             ).show()
                                         }
-                                        else -> onEmojiClick(item.insertText ?: item.text)
+                                        else -> onEmojiClick(pluginItem.insertText ?: pluginItem.text)
                                     }
                                 },
-                                defaultHeightDp = itemHeight,
+                                defaultHeightDp = item.pluginItemHeight,
                                 backgroundColor = backgroundColor,
                                 textColor = textColor,
                                 modifier = Modifier.weight(1f),
                             )
                         }
-                        repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                        repeat(item.pluginCols - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
-            } else if (category.emojis.isNotEmpty()) {
+            } else if (item.emojiRows.isNotEmpty()) {
                 item(key = "emoji_hdr_$catIdx") { SectionHeader(category.name, textColor) }
-                val rows = category.emojis.chunked(columns)
-                itemsIndexed(rows, key = { rIdx, _ -> "e_${catIdx}_$rIdx" }) { _, row ->
+                itemsIndexed(item.emojiRows, key = { rIdx, _ -> "e_${catIdx}_$rIdx" }) { _, row ->
                     Row(Modifier.fillMaxWidth()) {
                         row.forEach { emoji ->
-                            val hasVariants = remember(emoji) { UnifiedSymbolCatalog.variantsFor(emoji).size > 1 }
+                            val hasVariants = UnifiedSymbolCatalog.hasVariants(emoji)
                             BorderlessEmojiCell(
                                 emoji = emoji,
                                 cellHeightDp = cellHeightDp,
@@ -898,23 +931,28 @@ private fun KaomojiUnifiedPage(
     modifier: Modifier = Modifier,
     onKaomojiClick: (String) -> Unit,
 ) {
-    val cols = (panelWidthDp / 112f).toInt().coerceIn(2, 5)
+    // 默认每行 4 个，平板宽屏最多 6 个
+    val cols = (panelWidthDp / 86f).toInt().coerceIn(4, 6)
+    val prepared = remember(cols) {
+        KaomojiData.categories.map { category ->
+            category.name to packWideRows(category.faces, cols)
+        }
+    }
     LazyColumn(
         state = listState,
         modifier = modifier
             .fillMaxSize()
             .testTag("unified-grid:kaomoji"),
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
     ) {
-        KaomojiData.categories.forEachIndexed { catIdx, category ->
-            item(key = "kao_hdr_$catIdx") { SectionHeader(category.name, textColor) }
-            val packedRows = packWideRows(category.faces, cols)
+        prepared.forEachIndexed { catIdx, (name, packedRows) ->
+            item(key = "kao_hdr_$catIdx") { SectionHeader(name, textColor) }
             itemsIndexed(packedRows, key = { rIdx, _ -> "k_${catIdx}_$rIdx" }) { _, row ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        .padding(vertical = 1.5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     var usedSpan = 0
                     row.forEach { (face, span) ->
@@ -935,11 +973,19 @@ private fun KaomojiUnifiedPage(
     }
 }
 
+private data class PreparedSymbolSection(
+    val title: String,
+    val wide: Boolean,
+    val wideRows: List<List<Pair<SymbolEntry, Int>>>,
+    val gridRows: List<List<SymbolEntry>>,
+)
+
 @Composable
 private fun SectionsSymbolPage(
     tabId: String,
     sections: List<SymbolSection>,
     columns: Int,
+    perLineOverride: Int,
     panelWidthDp: Float,
     cellHeightDp: Float,
     symbolFontSize: TextUnit,
@@ -950,7 +996,19 @@ private fun SectionsSymbolPage(
     onSymbolClick: (String) -> Unit,
     onSymbolLongClick: (SymbolEntry, LayoutCoordinates) -> Unit,
 ) {
-    val wideCols = (panelWidthDp / 112f).toInt().coerceIn(2, 5)
+    val wideCols = if (perLineOverride > 0) perLineOverride.coerceIn(1, 12)
+        else (panelWidthDp / 86f).toInt().coerceIn(4, 6)
+    val prepared = remember(sections, columns, wideCols, perLineOverride) {
+        sections.filter { it.items.isNotEmpty() }.map { section ->
+            val useWide = perLineOverride == 0 && section.wide
+            PreparedSymbolSection(
+                title = section.title,
+                wide = useWide,
+                wideRows = if (useWide) packWideEntries(section.items, wideCols) else emptyList(),
+                gridRows = if (useWide) emptyList() else section.items.chunked(columns),
+            )
+        }
+    }
     LazyColumn(
         state = listState,
         modifier = modifier
@@ -958,24 +1016,20 @@ private fun SectionsSymbolPage(
             .testTag("unified-grid:$tabId"),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
     ) {
-        sections.forEachIndexed { secIdx, section ->
-            if (section.items.isEmpty()) return@forEachIndexed
+        prepared.forEachIndexed { secIdx, section ->
             item(key = "sec_hdr_${tabId}_$secIdx") { SectionHeader(section.title, textColor) }
             if (section.wide) {
-                val packed = packWideEntries(section.items, wideCols)
-                itemsIndexed(packed, key = { rIdx, _ -> "w_${tabId}_${secIdx}_$rIdx" }) { _, row ->
+                itemsIndexed(section.wideRows, key = { rIdx, _ -> "w_${tabId}_${secIdx}_$rIdx" }) { _, row ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 2.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            .padding(horizontal = 2.dp, vertical = 1.5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         var used = 0
                         row.forEach { (entry, span) ->
                             used += span
-                            val hasVariants = remember(entry) {
-                                UnifiedSymbolCatalog.variantsFor(entry.primary, entry.variants).size > 1
-                            }
+                            val hasVariants = UnifiedSymbolCatalog.hasVariants(entry.primary, entry.variants)
                             WideSymbolChip(
                                 text = KeySymbolConfigCodec.displayLabel(entry.primary),
                                 textColor = textColor,
@@ -989,13 +1043,10 @@ private fun SectionsSymbolPage(
                     }
                 }
             } else {
-                val rows = section.items.chunked(columns)
-                itemsIndexed(rows, key = { rIdx, _ -> "s_${tabId}_${secIdx}_$rIdx" }) { _, row ->
+                itemsIndexed(section.gridRows, key = { rIdx, _ -> "s_${tabId}_${secIdx}_$rIdx" }) { _, row ->
                     Row(Modifier.fillMaxWidth()) {
                         row.forEach { entry ->
-                            val hasVariants = remember(entry) {
-                                UnifiedSymbolCatalog.variantsFor(entry.primary, entry.variants).size > 1
-                            }
+                            val hasVariants = UnifiedSymbolCatalog.hasVariants(entry.primary, entry.variants)
                             val rawLabel = KeySymbolConfigCodec.displayLabel(entry.primary)
                             val display = if (preserveWidth || rawLabel != entry.primary) rawLabel
                                 else punctuationKeyLabel(entry.primary)
@@ -1125,22 +1176,22 @@ private fun WideSymbolChip(
     val cellCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     Box(
         modifier = modifier
-            .heightIn(min = 38.dp)
+            .heightIn(min = 34.dp)
             .then(if (onLongClick != null) Modifier.onPlaced { cellCoords[0] = it } else Modifier)
-            .clip(RoundedCornerShape(8.dp))
-            .background(textColor.copy(alpha = 0.07f))
+            .clip(RoundedCornerShape(6.dp))
+            .background(textColor.copy(alpha = 0.06f))
             .tolerantClick(
                 onLongClick = onLongClick?.let { cb -> { cellCoords[0]?.let(cb) } },
                 onClick = onClick,
             )
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             color = textColor,
-            fontSize = 15.sp,
-            lineHeight = 20.sp,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -1255,8 +1306,10 @@ private fun CustomTabManagerOverlay(
     currentTab: UnifiedSymbolTab?,
     customTabs: List<CustomSymbolTab>,
     tabAtBottom: Boolean,
+    returnAfterPick: Boolean,
     accentColor: Color,
     onToggleTabPosition: () -> Unit,
+    onToggleReturnAfterPick: () -> Unit,
     onCopyCurrentScheme: () -> Unit,
     onCopyCustomTab: (CustomSymbolTab) -> Unit,
     onPasteNewTab: () -> Unit,
@@ -1331,15 +1384,29 @@ private fun CustomTabManagerOverlay(
                 )
             }
 
-            ManagerActionChip(
-                icon = Icons.Outlined.SwapVert,
-                label = if (tabAtBottom) "分类栏：底部（点此切到顶部）" else "分类栏：顶部（点此切到底部）",
-                textColor = colors.text,
-                accentColor = accentColor,
-                highlighted = false,
-                onClick = onToggleTabPosition,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-            )
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ManagerActionChip(
+                    icon = Icons.Outlined.SwapVert,
+                    label = if (tabAtBottom) "分类栏：底部" else "分类栏：顶部",
+                    textColor = colors.text,
+                    accentColor = accentColor,
+                    highlighted = false,
+                    onClick = onToggleTabPosition,
+                    modifier = Modifier.weight(1f),
+                )
+                ManagerActionChip(
+                    icon = Icons.AutoMirrored.Outlined.KeyboardReturn,
+                    label = "自动回到主键盘",
+                    textColor = colors.text,
+                    accentColor = accentColor,
+                    highlighted = returnAfterPick,
+                    onClick = onToggleReturnAfterPick,
+                    modifier = Modifier.weight(1f),
+                )
+            }
 
             if (customTabs.isNotEmpty()) {
                 LazyColumn(
@@ -1431,7 +1498,7 @@ private fun ManagerActionChip(
 }
 
 private fun estimateWideSpan(text: String, maxCols: Int): Int {
-    val span = ceil(text.length / 7.0).toInt().coerceAtLeast(1)
+    val span = ceil(text.length / 9.0).toInt().coerceAtLeast(1)
     return span.coerceAtMost(maxCols)
 }
 

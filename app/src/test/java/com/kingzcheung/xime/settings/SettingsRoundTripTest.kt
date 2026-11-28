@@ -66,6 +66,7 @@ class SettingsRoundTripTest {
         Case("候选词间距加宽", true, false, S::setWideCandidateSpacing, S::isWideCandidateSpacing),
         Case("短信验证码", true, false, S::setSmsCodeEnabled, S::isSmsCodeEnabled),
         Case("符号栏分类置底", true, false, S::setSymbolTabAtBottom, S::isSymbolTabAtBottom),
+        Case("不显示按键边框", true, false, S::setHideKeyBorders, S::isHideKeyBorders),
         Case("备份包含个人数据", true, false, BackupChoices::setIncludePersonal, BackupChoices::includePersonal),
     )
 
@@ -96,7 +97,7 @@ class SettingsRoundTripTest {
         changed.save(context)
         val read = KeyboardInputPreferences.read(context)
         // 玻璃、炫光、分体等由各自的设置函数保存，不经 save()；只比 save() 负责的字段。
-        assertEquals(changed, read.copy(frostedGlass = changed.frostedGlass, keyGlowEnabled = changed.keyGlowEnabled,
+        assertEquals(changed, read.copy(frostedGlass = changed.frostedGlass, hideKeyBorders = changed.hideKeyBorders, keyGlowEnabled = changed.keyGlowEnabled,
             keyAnimationEnabled = changed.keyAnimationEnabled, showPressBubble = changed.showPressBubble,
             splitKeyboardEnabled = changed.splitKeyboardEnabled, splitGapPortrait = changed.splitGapPortrait,
             splitGapLandscape = changed.splitGapLandscape, sideSymbols = changed.sideSymbols))

@@ -202,7 +202,7 @@ fun SmartPredictionSettingsContent(
                         )
                     })
                     // 「退格直接删字」「删字后给同音字」11-01 搬到 按键与手势 › 删除键，这里只指个路，不放第二个开关。
-                    SettingsNote("退格直接删字、删字后给同音字在「按键与手势 › 删除键」。", jumps = listOf("按键与手势 › 删除键"))
+                    SettingsNote("退格直接删字、删字后给同音字在「键盘手势 › 删除键」。", jumps = listOf("键盘手势 › 删除键"))
                     }
                 }
             }

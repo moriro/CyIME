@@ -153,7 +153,7 @@ fun SpeechToTextSettingsContent(
                 SettingsToggleItem(icon = Icons.TwoTone.GraphicEq, title = "语音转文本",
                     subtitle = if (sttEnabled) "点工具栏麦克风说话，转成文字"
                         else "关着时不显示麦克风，也不下载语音模型",
-                    subtitleJumps = listOf("按键与手势 › 长按空格"),
+                    subtitleJumps = listOf("键盘手势 › 长按空格"),
                     checked = sttEnabled, onCheckedChange = { sttEnabled = it; SettingsPreferences.setSttEnabled(context, it) })
                 // 连续语音：别人提的需求，默认关（VoicePillResume）。只在语音打开时生效，关着语音就不显示。
                 // 原名「开车连续语音」：开车只是用户举的例子（11-12），改叫连续语音、换掉汽车图标；设置键名不变。

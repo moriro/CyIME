@@ -55,7 +55,7 @@ internal fun CustomSymbolTabsSettingsDialog(onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = "用 @title / @icon 指定名称与标签，[标题] 划分子分类，行内支持单字或 ; 分隔，| 表示长按变体",
+                    text = "@title 名称，@icon 标签，@perline 每行数量(0自动)，[标题] 子分类，每行用 ; 分隔主符号与长按变体",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -138,7 +138,7 @@ internal fun CustomSymbolTabsSettingsDialog(onDismiss: () -> Unit) {
                                 )
                                 IconButton(
                                     onClick = {
-                                        val exported = CustomSymbolTabs.formatTabCode(tab.title, tab.icon, tab.sections)
+                                        val exported = CustomSymbolTabs.formatTabCode(tab.title, tab.icon, tab.sections, tab.perLine)
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                                         cm?.setPrimaryClip(ClipData.newPlainText("CyIME symbol tab", exported))
                                         Toast.makeText(context, "已复制「${tab.title}」方案", Toast.LENGTH_SHORT).show()

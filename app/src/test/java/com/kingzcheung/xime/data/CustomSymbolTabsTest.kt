@@ -1,6 +1,8 @@
 package com.kingzcheung.xime.data
 
+import com.kingzcheung.xime.ui.keyboard.KeyboardKeyMetrics
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -9,37 +11,43 @@ import org.junit.Test
 class CustomSymbolTabsTest {
 
     @Test
-    fun parseAndFormatRoundTripPreservesSectionsAndVariants() {
+    fun parseAndFormatRoundTripPreservesPerLineSectionsAndVariants() {
         val code = """
             # 测试方案
-            @title = 箭头与框线
+            @title = 数字与箭头
             @icon = ↣
+            @perline = 4 # 每行显示数量，0 自动分配
 
-            [常用箭头]
-            ←→↑↓
-            →|⇒|➜|➤
+            [数字] # 统一用 ; 分隔
+            1;¹;₁;
+            2;²;₂;
 
-            [空白与短语]
-            \s;\w;……;——
+            [符号与空白]
+            →;⇒;➜;➤;
+            \s;\w;……;——;
+            \#;＃;
         """.trimIndent()
 
         val parsed = CustomSymbolTabs.parseTabCode(code, id = "custom_1")
         assertNotNull(parsed)
         parsed!!
-        assertEquals("箭头与框线", parsed.title)
+        assertEquals("数字与箭头", parsed.title)
         assertEquals("↣", parsed.icon)
+        assertEquals(4, parsed.perLine)
         assertEquals(2, parsed.sections.size)
 
         val sec0 = parsed.sections[0]
-        assertEquals("常用箭头", sec0.title)
-        assertEquals(listOf("←", "→", "↑", "↓", "→"), sec0.items.map { it.primary })
-        assertEquals(listOf("→", "⇒", "➜", "➤"), sec0.items.last().variants)
+        assertEquals("数字", sec0.title)
+        assertEquals(listOf("1", "2"), sec0.items.map { it.primary })
+        assertEquals(listOf("1", "¹", "₁"), sec0.items[0].variants)
+        assertEquals(listOf("2", "²", "₂"), sec0.items[1].variants)
 
         val sec1 = parsed.sections[1]
-        assertEquals("空白与短语", sec1.title)
-        assertEquals(listOf(" ", "\u3000", "……", "——"), sec1.items.map { it.primary })
+        assertEquals("符号与空白", sec1.title)
+        assertEquals(listOf("→", " ", "#"), sec1.items.map { it.primary })
+        assertEquals(listOf(" ", "\u3000", "……", "——"), sec1.items[1].variants)
 
-        val formatted = CustomSymbolTabs.formatTabCode(parsed.title, parsed.icon, parsed.sections)
+        val formatted = CustomSymbolTabs.formatTabCode(parsed.title, parsed.icon, parsed.sections, parsed.perLine)
         val reparsed = CustomSymbolTabs.parseTabCode(formatted, id = "custom_1")
         assertEquals(parsed, reparsed)
     }
@@ -50,8 +58,8 @@ class CustomSymbolTabsTest {
     }
 
     @Test
-    fun jsonRoundTripPreservesTabs() {
-        val tab = CustomSymbolTabs.parseTabCode(CustomSymbolTabs.TEMPLATE_CODE, id = "t1")!!
+    fun jsonRoundTripPreservesTabsAndPerLine() {
+        val tab = CustomSymbolTabs.parseTabCode(CustomSymbolTabs.TEMPLATE_CODE, id = "t1")!!.copy(perLine = 5)
         val json = CustomSymbolTabs.encodeJson(listOf(tab))
         val decoded = CustomSymbolTabs.decodeJson(json)
         assertEquals(listOf(tab), decoded)
@@ -73,15 +81,32 @@ class CustomSymbolTabsTest {
     }
 
     @Test
-    fun variantsForSupportsBothSymbolsAndEmojiSkinTones() {
+    fun variantsForAndHasVariantsWorkConsistently() {
+        assertTrue(UnifiedSymbolCatalog.hasVariants("("))
         val bracketVariants = UnifiedSymbolCatalog.variantsFor("(")
         assertTrue(bracketVariants.containsAll(listOf("(", "（", "[", "【", "{")))
 
+        assertTrue(UnifiedSymbolCatalog.hasVariants("👍"))
         val skinTones = UnifiedSymbolCatalog.variantsFor("👍")
         assertEquals(6, skinTones.size)
         assertEquals("👍", skinTones.first())
 
+        assertFalse(UnifiedSymbolCatalog.hasVariants("😀"))
+
+        assertTrue(UnifiedSymbolCatalog.hasVariants("★", listOf("☆", "✦")))
         val custom = UnifiedSymbolCatalog.variantsFor("★", listOf("☆", "✦"))
         assertEquals(listOf("★", "☆", "✦"), custom)
+    }
+
+    @Test
+    fun longPressNearestIndexPicksExactCellUnderFinger() {
+        // 3 rows x 4 cols (10 items), left=0, top=-150, cellW=50, rowH=50
+        // bottom row (indices 0..3): cy = -25; middle row (4..7): cy = -75; top row (8..9): cy = -125
+        assertEquals(0, KeyboardKeyMetrics.longPressNearestIndex(25f, -25f, 0f, -150f, 50f, 50f, 4, 10))
+        assertEquals(2, KeyboardKeyMetrics.longPressNearestIndex(125f, -20f, 0f, -150f, 50f, 50f, 4, 10))
+        assertEquals(6, KeyboardKeyMetrics.longPressNearestIndex(125f, -75f, 0f, -150f, 50f, 50f, 4, 10))
+        assertEquals(9, KeyboardKeyMetrics.longPressNearestIndex(75f, -125f, 0f, -150f, 50f, 50f, 4, 10))
+        // Empty cells on top-right (cols 2..3, y=-125) fall back to nearest valid item (row 1 col 2/3 or top col 1)
+        assertEquals(6, KeyboardKeyMetrics.longPressNearestIndex(125f, -110f, 0f, -150f, 50f, 50f, 4, 10))
     }
 }

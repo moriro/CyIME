@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_title">CyIME Settings</string>
+    <string name="settings_title">CyIME by moriro Settings</string>
     <string name="section_model_download">Model downloads</string>
     <string name="item_wait_wifi_title">Download models on Wi-Fi</string>
     <string name="item_wait_wifi_summary">Voice, prediction and handwriting models, about %1$s in total. You are on mobile data; tap to download now anyway</string>
@@ -20,9 +20,9 @@
     <string name="item_languages_title">Languages and input methods</string>
     <string name="item_languages_summary">Languages, full and double pinyin, 9-key, 14-key, Wubi, fuzzy pinyin</string>
     <string name="item_layouts_title">Keyboard layouts</string>
-    <string name="item_layouts_summary">26-key, T9 and 14-key, custom layouts, key symbols, split keyboard</string>
-    <string name="item_gestures_title">Keys and gestures</string>
-    <string name="item_gestures_summary">Corner symbols, delete key, long-press space, moving the cursor</string>
+    <string name="item_layouts_summary">26-key, T9 and 14-key, custom layouts, split keyboard</string>
+    <string name="item_gestures_title">Keyboard gestures</string>
+    <string name="item_gestures_summary">Corner swipe, delete key, long-press space, moving the cursor</string>
     <string name="item_hardware_title">Physical keyboard</string>
     <string name="item_hardware_summary">Language-switch shortcut, candidates that follow the cursor, floating bar</string>
     <string name="status_connected">Connected</string>

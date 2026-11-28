@@ -89,6 +89,14 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean(KEY_SYMBOL_TAB_AT_BOTTOM, atBottom).apply()
     }
 
+    /** 主题外观：不显示按键边框（默认关，显示完整键帽）。 */
+    const val KEY_HIDE_KEY_BORDERS = "hide_key_borders"
+    fun isHideKeyBorders(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_HIDE_KEY_BORDERS, false)
+    fun setHideKeyBorders(context: Context, hidden: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_HIDE_KEY_BORDERS, hidden).apply()
+    }
+
     /**
      * 回车发送：应用自己把回车设成发送时（微信「回车键发送消息」等），普通回车直接发送、键面写发送；
      * 默认关 = 回车换行、Ctrl+回车发送（用户 11-05）。见 EnterKeyAction。
@@ -313,6 +321,8 @@ object SettingsPreferences {
             "quick_actions_undo_toolbar_inserted", com.kingzcheung.xime.keyboard.ToolbarButton.EDIT.id)
         insertToolbarItemOnce(context, com.kingzcheung.xime.keyboard.ToolbarButton.REDO.id,
             "quick_actions_redo_toolbar_inserted", com.kingzcheung.xime.keyboard.ToolbarButton.UNDO.id)
+        insertToolbarItemOnce(context, com.kingzcheung.xime.keyboard.ToolbarButton.IME_PICKER.id,
+            "quick_actions_ime_picker_toolbar_inserted", com.kingzcheung.xime.keyboard.ToolbarButton.REDO.id)
         val raw = getPrefs(context).getString(KEY_TOOLBAR_BUTTONS, DEFAULT_TOOLBAR_BUTTONS) ?: DEFAULT_TOOLBAR_BUTTONS
         return com.kingzcheung.xime.keyboard.ToolbarButton.normalizeIds(raw.split(",").filter { it.isNotEmpty() })
     }

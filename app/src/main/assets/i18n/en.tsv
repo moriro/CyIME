@@ -4130,3 +4130,14 @@ Rime 官方五笔86，支持拼音反查。	Official Rime Wubi 86 with pinyin lo
 添加为新分类	Add as new tab
 已添加的自定义分类	Custom tabs
 未解析到有效符号，请检查格式	No valid symbols found, please check the format
+切换输入法	Switch IME
+不显示按键边框	Hide key borders
+隐藏按键边框与键帽底色，仅保留文字与按压反馈	Hide key borders and caps, keeping labels and press feedback
+键盘手势	Keyboard gestures
+按键扩展	Key extensions
+扩展符号	Extended symbols
+分类栏：顶部	Tab bar: Top
+分类栏：底部	Tab bar: Bottom
+自动回到主键盘	Auto return to keyboard
+双击左下角 !@#	Double-tap !@# at bottom left
+快速连点两下锁定一次 Ctrl，再点一次或使用一次后自动恢复。	Quickly double-tap to latch one-shot Ctrl; tap again or use once to release.

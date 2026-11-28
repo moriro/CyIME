@@ -37,6 +37,7 @@ import androidx.compose.material.icons.twotone.Extension
 import androidx.compose.material.icons.twotone.GraphicEq
 import androidx.compose.material.icons.twotone.Info
 import androidx.compose.material.icons.twotone.Keyboard
+import androidx.compose.material.icons.twotone.EmojiSymbols
 import androidx.compose.material.icons.twotone.MoreHoriz
 import androidx.compose.material.icons.twotone.KeyboardAlt
 import androidx.compose.material.icons.twotone.Palette
@@ -182,9 +183,12 @@ fun SettingsMainContent(
             }
             if (searchQuery.isNotBlank()) item {
                 SettingsSearchResults(searchQuery) { entry ->
-                    if (entry.target == SEARCH_TARGET_CUSTOM_LAYOUT) {
-                        context.startActivity(Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java))
-                    } else onNavigateToRoute(entry.target)
+                    when (entry.target) {
+                        SEARCH_TARGET_CUSTOM_LAYOUT -> context.startActivity(Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java))
+                        SEARCH_TARGET_KEY_EXTENSION -> context.startActivity(Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java)
+                            .putExtra("edit_symbols", true))
+                        else -> onNavigateToRoute(entry.target)
+                    }
                 }
             }
             item {
@@ -256,9 +260,24 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.Swipe,
-                        title = stringResource(R.string.item_gestures_title), searchKey = "按键与手势",
+                        title = stringResource(R.string.item_gestures_title), searchKey = "键盘手势",
                         subtitle = stringResource(R.string.item_gestures_summary),
                         onClick = { onNavigateToRoute("${SettingsRoutes.LayoutDisplay}?page=gestures") },
+                        showArrow = true
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 56.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    SettingsItem(
+                        icon = androidx.compose.material.icons.Icons.TwoTone.EmojiSymbols,
+                        title = "按键扩展", searchKey = "按键扩展",
+                        subtitle = "字母键上下滑、长按符号、数字行与标点配置",
+                        onClick = {
+                            context.startActivity(Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java)
+                                .putExtra("edit_symbols", true))
+                        },
                         showArrow = true
                     )
                     HorizontalDivider(
