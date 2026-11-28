@@ -69,85 +69,97 @@ internal fun InputExperienceSettings(
             @Composable fun divider() { if (!first) HorizontalDivider(); first = false }
             if (InputExperiencePart.SYMBOLS in parts) {
             divider()
-            // 分两组（用户 11-14）：上面管手势（滑不滑得出、长按做什么、方向），下面管键上画不画。
-            // 「上下滑输入符号」关着时下面这些手势选项都没用，收起来：这时只剩三个开关。
-            Row(Modifier.settingsSearchAnchor("上下滑输入符号", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("上下滑输入符号", style = MaterialTheme.typography.titleSmall)
-                    Text(if (settings.cornerSymbolInput) "上下滑动按键输入角标里的符号和数字"
-                        else "关着时不输入角标，键上也不显示",
-                        style = MaterialTheme.typography.bodySmall)
-                }
-                Switch(checked = settings.cornerSymbolInput, colors = settingsSwitchColors(), modifier = Modifier.testTag("corner-symbol-input"),
-                    onCheckedChange = { settings = settings.copy(cornerSymbolInput = it); settings.save(context) })
-            }
-            if (settings.cornerSymbolInput) {
-            HorizontalDivider()
-            // 原「角标输入方式」两张卡和「长按弹出字母气泡」开关合成三选一（11-01）：两者互锁，管的都是长按字母键做什么。
-            Column(Modifier.settingsSearchAnchor("按键角标的符号和数字", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("按键角标的符号和数字", style = MaterialTheme.typography.titleSmall)
+            Column(
+                Modifier
+                    .settingsSearchAnchor("手势方案", bleed = 16.dp, bleedVertical = 6.dp)
+                    .settingsSearchAnchor("按键角标的符号和数字", bleed = 16.dp, bleedVertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("手势方案", style = MaterialTheme.typography.titleSmall)
                 val corner = com.kingzcheung.xime.ui.keyboard.CornerInputChoice.of(settings)
-                // 26 键滑行开着时角标的滑动输入用不了：两张「滑动」卡置灰，下面写明是哪个滑行锁的，点名字跳过去关掉。
-                val glideLock = com.kingzcheung.xime.ui.keyboard.InputGestureLocks.glideCornerLock(settings)
-                // 只开着九键滑行：锁的是九键 2～9 键，字母键照常（长按卡照画下滑那一行，说明写九键的）。
-                val t9OnlyLock = glideLock?.by == com.kingzcheung.xime.ui.keyboard.InputGestureLocks.T9_GLIDE_LOCK
-                // 图例跟上面两个角标提示开关走（用户 11-08）：关掉的角标不画、不列。
                 val hints = com.kingzcheung.xime.ui.keyboard.rememberSwipeHintsEnabled()
                 Row(Modifier.fillMaxWidth().choiceCardRowHeight(176.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     com.kingzcheung.xime.ui.keyboard.CornerInputChoice.entries.forEach { choice ->
                         IllustratedChoiceCard(choice.label, corner == choice,
-                            onClick = { settings = choice.applyTo(settings); settings.save(context) },
-                            enabled = glideLock == null || choice == com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS,
+                            onClick = {
+                                val next = when (choice) {
+                                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE,
+                                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE_BUBBLE ->
+                                        choice.applyTo(settings.copy(
+                                            cornerSymbolInput = true,
+                                            glideTyping = false,
+                                            chineseGlideTyping = false,
+                                        ))
+                                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS ->
+                                        choice.applyTo(settings.copy(
+                                            cornerSymbolInput = true,
+                                            glideTyping = settings.glideTyping || !settings.chineseGlideTyping,
+                                        ))
+                                }
+                                settings = next
+                                settings.save(context)
+                            },
+                            enabled = true,
                             modifier = Modifier.weight(1f).then(if (choice == com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE_BUBBLE)
                                 Modifier.settingsSearchAnchor("长按弹出字母气泡") else Modifier),
                             tag = "corner-input:${choice.name}", titleMaxLines = 2, illustrationPadding = 2.dp) {
-                            // 被滑行锁成长按时字母键下滑用来滑词：长按卡不画「下滑出下角标」那一行，下角标改在长按弹出的两格里选（用户 11-11）。
-                            val lowerReachable = glideLock == null || t9OnlyLock || choice != com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS
-                            CornerInputIllustration(choice, settings.reverseSymbolSwipe, hints.up, hints.down && lowerReachable)
+                            CornerInputIllustration(choice, settings.effectiveSymbolSwipeReversed, hints.up, hints.down)
                         }
                     }
                 }
-                // 说明跟选中的方式和角标提示开关走（用户 11-08）：方向已画在卡片里，这里只补卡片表达不了的。
                 val hiddenNote = if (hints.up && hints.down) "" else "隐藏的角标照样能输入。"
                 Text(when (corner) {
-                    // 空格两边的标点键长按也输入角标（用户 11-09），写出来，和执行一致（用户 11-14）。
-                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE -> "滑动输入角标，松手上屏。"
+                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE -> "上下拂动输入角标，松手上屏。"
                     com.kingzcheung.xime.ui.keyboard.CornerInputChoice.SWIPE_BUBBLE ->
-                        "长按字母弹出大小写和声调，九键弹出大写、数字、小写。"
-                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS -> (if (glideLock != null && !t9OnlyLock)
-                        "长按弹出上下角标，松手出上方的，右移一格出下方的。"
-                        else "长按输入上方角标。") +
-                            "九键长按出数字。"
+                        "上下拂动输入角标，长按弹出多符号与字母气泡。"
+                    com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS ->
+                        "启用滑行输入，长按弹出角标与扩展符号气泡。"
                 } + hiddenNote, style = MaterialTheme.typography.bodySmall)
-                glideLock?.let { SettingsLockNote(if (t9OnlyLock) "${it.message}：九键改为长按输入数字和角标"
-                    else "${it.message}：角标改为长按输入") }
-                // 只在「长按输入」（含被滑行锁成长按）时有用，这时才显示（用户 11-08：关闭角标滑动后要能调长按时间）。
-                if (corner == com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS) {
-                    // 搜索「长按时间」等落到上面「按键角标的符号和数字」（SettingsSearch 的关键词），不单设锚点：没选长按时这里不显示。
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("长按多久输入角标：${symbolLongPressLabel(settings.symbolLongPressSeconds)} 秒")
-                        Text("所有键盘共用", style = MaterialTheme.typography.bodySmall)
-                        Slider(value = settings.symbolLongPressSeconds, modifier = Modifier.testTag("symbol-long-press-slider"),
-                            onValueChange = { settings = settings.copy(symbolLongPressSeconds = normalizeSymbolLongPressSeconds(it)) },
-                            onValueChangeFinished = { settings.save(context) }, valueRange = 0.1f..1f, steps = 17)
-                    }
+                Column(
+                    Modifier.settingsSearchAnchor("长按触发时间", bleed = 16.dp, bleedVertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("长按触发时间：${symbolLongPressLabel(settings.symbolLongPressSeconds)} 秒")
+                    Text("所有键盘共用", style = MaterialTheme.typography.bodySmall)
+                    Slider(value = settings.symbolLongPressSeconds, modifier = Modifier.testTag("symbol-long-press-slider"),
+                        onValueChange = { settings = settings.copy(symbolLongPressSeconds = normalizeSymbolLongPressSeconds(it)) },
+                        onValueChangeFinished = { settings.save(context) }, valueRange = 0.1f..1f, steps = 17)
                 }
             }
-            Row(Modifier.settingsSearchAnchor("反转上下滑方向", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            HorizontalDivider()
+            Row(
+                Modifier
+                    .settingsSearchAnchor("拂动反转", bleed = 16.dp, bleedVertical = 6.dp)
+                    .settingsSearchAnchor("反转上下滑方向", bleed = 16.dp, bleedVertical = 6.dp)
+                    .fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Column(Modifier.weight(1f)) {
-                    Text("反转上下滑方向", style = MaterialTheme.typography.titleSmall)
-                    // 卡片图例已画出每个方向出什么，这里只写打开后的变化（11-01 统一用「上滑／下滑」，不再混用「上拉／下拉」）。
-                    Text("上滑出上角标，下滑出下角标，删除键也反过来", style = MaterialTheme.typography.bodySmall)
+                    Text("拂动反转", style = MaterialTheme.typography.titleSmall)
+                    Text("对调上下拂动输出方向，删除键也随之反转", style = MaterialTheme.typography.bodySmall)
                 }
                 Switch(checked = settings.reverseSymbolSwipe,
                     modifier = Modifier.testTag("reverse-symbol-swipe"), onCheckedChange = {
                         settings = settings.copy(reverseSymbolSwipe = it); settings.save(context)
                     })
             }
+            HorizontalDivider()
+            Row(
+                Modifier
+                    .settingsSearchAnchor("拂动方向修正", bleed = 16.dp, bleedVertical = 6.dp)
+                    .fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("拂动方向修正", style = MaterialTheme.typography.titleSmall)
+                    Text("按角标位置定向：上方角标上拂输出，下方角标下拂输出", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = settings.flickDirectionFix,
+                    modifier = Modifier.testTag("flick-direction-fix"), onCheckedChange = {
+                        settings = settings.copy(flickDirectionFix = it); settings.save(context)
+                    })
             }
             HorizontalDivider()
-            // 显示开关放在最下面（用户 11-14：放在选择卡上面很丑）；和上面的手势各管各的。
             CornerHintVisibilitySettings()
             }
             if (InputExperiencePart.DELETE in parts) {

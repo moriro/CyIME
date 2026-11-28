@@ -35,6 +35,15 @@ class KeySymbolConfigCodecTest {
         assertEquals(listOf(" ", "\u3000", "\t", "\n"), KeySymbolConfigCodec.parseValue("""\s\w\t\n"""))
         assertEquals(listOf("\u3000", "A", "😀"), KeySymbolConfigCodec.parseValue("""\u3000\u0041\u{1F600}"""))
         assertEquals(listOf("", "", "a", "b"), KeySymbolConfigCodec.parseValue(";;a;b"))
+        assertEquals("␣", KeySymbolConfigCodec.displayLabel(" "))
+        assertEquals("□", KeySymbolConfigCodec.displayLabel("\u3000"))
+
+        val withActions = KeySymbolConfigCodec.parseValue("""c;\cyCopy;\cyPaste;\cyUndo;\cyRedo""")
+        assertEquals(listOf("c", "\\cyCopy", "\\cyPaste", "\\cyUndo", "\\cyRedo"), withActions)
+        assertEquals("copy", KeySymbolConfigCodec.actionIdOf(withActions[1]))
+        assertEquals("复制", KeySymbolConfigCodec.displayLabel(withActions[1]))
+        assertEquals("""c;\cyCopy;\cyPaste;\cyUndo;\cyRedo""", KeySymbolConfigCodec.formatValue(withActions))
+        assertEquals(listOf("z", "\\cyUndo"), KeySymbolConfigCodec.parseValue("""z\cyUndo"""))
     }
 
     @Test fun parsesAllBuiltInPresetsWithoutErrors() {

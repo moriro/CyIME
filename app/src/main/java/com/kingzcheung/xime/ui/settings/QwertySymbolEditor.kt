@@ -53,10 +53,10 @@ import kotlinx.coroutines.withContext
 internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = null) {
     val context = LocalContext.current
     val inputSettings = rememberKeyboardInputPreferences()
-    val reverseSwipe = inputSettings.reverseSymbolSwipe
+    val reverseSwipe = inputSettings.effectiveSymbolSwipeReversed
     val topGesture = if (inputSettings.symbolInputMode == SymbolInputMode.LONG_PRESS) "长按"
-        else if (reverseSwipe) "上拉" else "下拉"
-    val bottomGesture = if (reverseSwipe) "下拉" else "上拉"
+        else if (reverseSwipe) "上拂" else "下拂"
+    val bottomGesture = if (reverseSwipe) "下拂" else "上拂"
     val scope = rememberCoroutineScope()
     var english by rememberSaveable { mutableStateOf(false) }
     // 合并键布局按键编辑：内置 14 键（FourteenKeySymbols）或某个自建双字母布局（CustomLayoutSymbols，存布局 id）；
@@ -86,6 +86,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     var message by remember { mutableStateOf("") }
     // 26 键之外的固定栏（九键、笔画、手写、常用符号、数字行）；null 表示正在编辑字母键。
     // 手写展开栏和手写侧栏同在「手写」一页：从全屏手写那一排点进来也落到这一页。
+    var symbolPanelTab by rememberSaveable { mutableStateOf(initialTarget == SYMBOL_PANEL_TARGET) }
     var sideTarget by rememberSaveable { mutableStateOf(initialTarget?.let { key ->
         SideSymbolTarget.entries.firstOrNull { it.key == key }?.let { sideSymbolPage(it).key } }) }
     var reload by remember { mutableStateOf(0) }
@@ -135,9 +136,9 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
         originalValues = values
         loaded = true
     }
-    fun changeTab(nextEnglish: Boolean, nextSide: String?, nextMerged: String? = null) {
-        if (nextEnglish == english && nextSide == sideTarget && nextMerged == merged) return
-        english = nextEnglish; merged = nextMerged; sideTarget = nextSide; message = ""; editing = null
+    fun changeTab(nextEnglish: Boolean, nextSide: String?, nextMerged: String? = null, nextSymbolPanel: Boolean = false) {
+        if (nextEnglish == english && nextSide == sideTarget && nextMerged == merged && nextSymbolPanel == symbolPanelTab) return
+        english = nextEnglish; merged = nextMerged; sideTarget = nextSide; symbolPanelTab = nextSymbolPanel; message = ""; editing = null
     }
     // 改完一个键（或载入一个版本）立刻写入，键盘上马上生效；只存和原来不同的位置，其余仍跟预设走。
     fun persist(next: Map<String, String>, nextSwipes: Map<String, String>, done: String = "",
@@ -257,28 +258,33 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
         }
     }) { modifier ->
     Column(modifier.settingsVerticalScroll().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    val sideIndex = sideTargets.indexOf(side)
-    val customIndex = customLayouts.indexOfFirst { it.id == merged }
-    PrimaryScrollableTabRow(selectedTabIndex = if (sideIndex >= 0) 3 + customLayouts.size + sideIndex
+    val sideIndex = if (symbolPanelTab) -1 else sideTargets.indexOf(side)
+    val customIndex = if (symbolPanelTab) -1 else customLayouts.indexOfFirst { it.id == merged }
+    val symbolPanelIndex = 3 + customLayouts.size + sideTargets.size
+    PrimaryScrollableTabRow(selectedTabIndex = if (symbolPanelTab) symbolPanelIndex
+        else if (sideIndex >= 0) 3 + customLayouts.size + sideIndex
         else if (customIndex >= 0) 3 + customIndex else if (fourteen) 2 else if (english) 1 else 0,
         edgePadding = 0.dp) {
-        Tab(selected = sideTarget == null && !english && merged == null, onClick = { changeTab(false, null) }, enabled = !busy,
+        Tab(selected = !symbolPanelTab && sideTarget == null && !english && merged == null, onClick = { changeTab(false, null) }, enabled = !busy,
             text = { Text("中文26键") })
-        Tab(selected = sideTarget == null && english, onClick = { changeTab(true, null) }, enabled = !busy,
+        Tab(selected = !symbolPanelTab && sideTarget == null && english, onClick = { changeTab(true, null) }, enabled = !busy,
             text = { Text("英文26键") })
-        Tab(selected = sideTarget == null && fourteen, onClick = { changeTab(false, null, FOURTEEN) }, enabled = !busy,
+        Tab(selected = !symbolPanelTab && sideTarget == null && fourteen, onClick = { changeTab(false, null, FOURTEEN) }, enabled = !busy,
             text = { Text("中文14键") }, modifier = Modifier.testTag("symbol-target:k14"))
         // 自建的双字母布局各有一页，标签用布局自己的名字；没有合并键的自建布局按 26 键位置，在「中文26键」里改。
         customLayouts.forEach { layout ->
-            Tab(selected = sideTarget == null && merged == layout.id, onClick = { changeTab(false, null, layout.id) }, enabled = !busy,
+            Tab(selected = !symbolPanelTab && sideTarget == null && merged == layout.id, onClick = { changeTab(false, null, layout.id) }, enabled = !busy,
                 text = { Text(layout.name) }, modifier = Modifier.testTag("symbol-target:${layout.id}"))
         }
         sideTargets.forEach { target ->
-            Tab(selected = side == target, onClick = { changeTab(english, target.key, merged) }, enabled = !busy,
+            Tab(selected = !symbolPanelTab && side == target, onClick = { changeTab(english, target.key, merged) }, enabled = !busy,
                 text = { Text(sideSymbolPageLabel(target)) }, modifier = Modifier.testTag("symbol-target:${target.key}"))
         }
+        Tab(selected = symbolPanelTab, onClick = { changeTab(english, null, merged, nextSymbolPanel = true) }, enabled = !busy,
+            text = { Text("符号面板") }, modifier = Modifier.testTag("symbol-target:symbol_panel"))
     }
-    if (side != null) SideSymbolEditor(side, onResetReady = { sideReset = it })
+    if (symbolPanelTab) SymbolPanelTabEditor(showPanelToggles = true)
+    else if (side != null) SideSymbolEditor(side, onResetReady = { sideReset = it })
     else {
         if (merged == null) {
             // 这三个就是键盘本身的开关（和「键盘布局」「按键与手势」里的是同一个）：切到哪种情形，下面就是那种情形的一套。
@@ -405,11 +411,13 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
                 }
             }
         }
-        if (merged == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
             OutlinedButton(onClick = { rowInput = true; message = "" }, enabled = loaded && !busy,
                 modifier = Modifier.testTag("symbol-row-input")) { Text("编辑") }
-            OutlinedButton(onClick = { choosingPreset = true; message = "" }, enabled = loaded && !busy,
-                modifier = Modifier.testTag("symbol-presets")) { Text("预设方案") }
+            if (merged == null) {
+                OutlinedButton(onClick = { choosingPreset = true; message = "" }, enabled = loaded && !busy,
+                    modifier = Modifier.testTag("symbol-presets")) { Text("预设方案") }
+            }
         }
     }
     if (message.isNotEmpty()) Text(message, style = MaterialTheme.typography.bodySmall,
@@ -454,16 +462,32 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
             )
         }
     }
-    if (rowInput) KeySymbolCodeDialog(
-        title = tabName,
-        initialCode = CustomKeySymbols.exportQwertyCode(tabName, values, longPressValues, charKeyValues),
-        onDismiss = { rowInput = false },
-        onApply = { parsedEntries ->
-            rowInput = false
-            val applied = CustomKeySymbols.applySchemeEntries(parsedEntries, values)
-            persist(applied.qwertyValues, swipes, "已应用配置", followOverrides, applied.letterExtras, applied.charKeys)
-        },
-    )
+    if (rowInput) {
+        val boardRowsForCode = if (fourteen) FourteenKeySymbols.rows
+            else customLayout?.let(CustomLayoutSymbols::rows)
+            ?: QwertySwipeSymbols.rows.map { row -> row.map(Char::toString) }
+        val initialSchemeCode = if (merged == null) {
+            CustomKeySymbols.exportQwertyCode(tabName, values, longPressValues, charKeyValues)
+        } else {
+            CustomKeySymbols.exportBoardCode(tabName, boardRowsForCode, values, longPressValues)
+        }
+        KeySymbolCodeDialog(
+            title = tabName,
+            initialCode = initialSchemeCode,
+            onDismiss = { rowInput = false },
+            onApply = { parsedEntries ->
+                rowInput = false
+                if (merged == null) {
+                    val applied = CustomKeySymbols.applySchemeEntries(parsedEntries, values)
+                    persist(applied.qwertyValues, swipes, "已应用配置", followOverrides, applied.letterExtras, applied.charKeys)
+                } else {
+                    val validKeys = boardRowsForCode.flatten()
+                    val (nextVals, nextExtras) = CustomKeySymbols.applyBoardSchemeEntries(parsedEntries, validKeys, values)
+                    persist(nextVals, swipes, "已应用配置", followOverrides, nextExtras, charKeyValues)
+                }
+            },
+        )
+    }
     if (choosingPreset) KeySymbolPresetDialog(
         onDismiss = { choosingPreset = false },
         onSelect = { preset ->
@@ -523,6 +547,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
 
 /** [merged] 里表示内置中文 14 键；其他值是自建布局 id。 */
 private val FOURTEEN = InputLayout.MERGED14.id
+private const val SYMBOL_PANEL_TARGET = "symbol_panel"
 
 /**
  * 点一个键弹出的小框：单个扩展符号输入框（首项为上方、次项为下方、其余为长按菜单），下方预览标注方向。
@@ -560,10 +585,10 @@ private fun KeySymbolDialog(key: String, up: String, down: String, longPress: Li
                     onValueChange = { configText = it },
                     singleLine = true,
                     label = { Text("扩展符号") },
-                    placeholder = { Text("单字连写或 ; 分隔，支持 \\s \\w \\t \\uXXXX") },
+                    placeholder = { Text("单字连写或 ; 分隔，支持 \\s \\w \\cyCopy 等转义") },
                     supportingText = {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(note ?: "默认单字拆分，含 ; 按 ; 分隔，\\ 转义", style = MaterialTheme.typography.bodySmall)
+                            Text(note ?: "默认单字拆分，含 ; 按 ; 分隔，\\ 转义（如 \\w 全宽空格，\\cyCopy 复制）", style = MaterialTheme.typography.bodySmall)
                             if (parsed.any { it.isNotEmpty() }) {
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     parsed.forEachIndexed { idx, sym ->
@@ -585,6 +610,28 @@ private fun KeySymbolDialog(key: String, up: String, down: String, longPress: Li
                     },
                     modifier = Modifier.fillMaxWidth().testTag("symbol-editor-long-press"),
                 )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    KeySymbolConfigCodec.actionEscapes.forEach { act ->
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.clickable {
+                                configText = if (configText.isEmpty()) act.token
+                                else if (configText.endsWith(";")) configText + act.token
+                                else "$configText;${act.token}"
+                            },
+                        ) {
+                            Text(
+                                "${act.label} ${act.token}",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                }
                 swipeDraft?.let { current ->
                     LetterSwipeEditor(key, current) { slot, binding ->
                         swipeDraft = if (binding.isEmpty()) current - slot else current + (slot to binding)

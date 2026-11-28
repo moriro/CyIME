@@ -15,6 +15,47 @@ import java.util.Locale
 internal object KeySymbolConfigCodec {
     const val MAX_ITEMS = 30
 
+    /**
+     * 通过 `\cy...` 转义触发的特殊编辑/面板动作。
+     * token 形如 `\cyCopy`，内部直接保留该规范串以便区分普通文字与动作，格式化时原样写出。
+     */
+    data class ActionEscape(
+        val token: String,
+        val actionId: String,
+        val label: String,
+        val aliases: List<String> = emptyList(),
+    )
+
+    val actionEscapes: List<ActionEscape> = listOf(
+        ActionEscape("\\cyCopy", "copy", "复制"),
+        ActionEscape("\\cyPaste", "paste", "粘贴"),
+        ActionEscape("\\cyPastePlain", "paste_plain", "纯文本"),
+        ActionEscape("\\cyCut", "cut", "剪切"),
+        ActionEscape("\\cyUndo", "undo", "撤销"),
+        ActionEscape("\\cyRedo", "redo", "重做"),
+        ActionEscape("\\cySelectAll", "select_all", "全选"),
+        ActionEscape("\\cyClipboard", "clipboard", "剪贴板"),
+        ActionEscape("\\cyHome", "home", "段首", aliases = listOf("\\cyLineStart")),
+        ActionEscape("\\cyEnd", "end", "段尾", aliases = listOf("\\cyLineEnd")),
+        ActionEscape("\\cySend", "send", "发送"),
+        ActionEscape("\\cyNewline", "newline", "换行"),
+    )
+
+    private val actionByLowerToken: Map<String, ActionEscape> = buildMap {
+        for (entry in actionEscapes) {
+            put(entry.token.lowercase(Locale.ROOT), entry)
+            for (alias in entry.aliases) {
+                put(alias.lowercase(Locale.ROOT), entry)
+            }
+        }
+    }
+
+    /** 若 [token] 是特殊动作转义（如 `\cyCopy`），返回对应的动作 id，否则返回 null。 */
+    fun actionIdOf(token: String?): String? =
+        token?.let { actionByLowerToken[it.lowercase(Locale.ROOT)]?.actionId }
+
+    fun isActionToken(token: String?): Boolean = actionIdOf(token) != null
+
     /** 解析单个按键的配置值，返回按顺序排列的符号列表（允许空串占位，表示该方向不设符号）。 */
     fun parseValue(raw: String): List<String> {
         if (raw.isEmpty()) return emptyList()
@@ -61,11 +102,11 @@ internal object KeySymbolConfigCodec {
         return result
     }
 
-    /** 将符号列表格式化为配置值：全为非空单字素时紧凑连写，否则用 `;` 分隔。 */
+    /** 将符号列表格式化为配置值：全为非空单字素（且不含特殊动作）时紧凑连写，否则用 `;` 分隔。 */
     fun formatValue(items: List<String>): String {
         val trimmed = items.dropLastWhile { it.isEmpty() }
         if (trimmed.isEmpty()) return ""
-        val needDelimiter = trimmed.any { it.isEmpty() || graphemeCount(it) > 1 }
+        val needDelimiter = trimmed.any { it.isEmpty() || isActionToken(it) || graphemeCount(it) > 1 }
         return if (needDelimiter) {
             trimmed.joinToString(";") { escapeToken(it) }
         } else {
@@ -73,13 +114,16 @@ internal object KeySymbolConfigCodec {
         }
     }
 
-    /** 在键帽、长按气泡或预览芯片中显示的友好文案（空白/控制字符可视化，上屏仍提交原字符）。 */
-    fun displayLabel(symbol: String): String = when (symbol) {
-        " " -> "␣"
-        "\u3000" -> "全空"
-        "\t" -> "⇥"
-        "\n", "\r" -> "↵"
-        else -> symbol
+    /** 在键帽、长按气泡或预览芯片中显示的友好文案（空白/控制字符与特殊动作可视化，上屏仍按原字符/动作执行）。 */
+    fun displayLabel(symbol: String): String {
+        actionByLowerToken[symbol.lowercase(Locale.ROOT)]?.let { return it.label }
+        return when (symbol) {
+            " " -> "␣"
+            "\u3000" -> "□"
+            "\t" -> "⇥"
+            "\n", "\r" -> "↵"
+            else -> symbol
+        }
     }
 
     data class SchemeParseResult(
@@ -219,6 +263,17 @@ internal object KeySymbolConfigCodec {
 
     private fun decodeEscape(raw: String, start: Int): Pair<String, Int> {
         if (start + 1 >= raw.length) return "\\" to 1
+        // 优先匹配 \cy<ActionName> 特殊动作转义（如 \cyCopy / \cyPaste / \cyUndo）
+        if (start + 3 < raw.length &&
+            (raw[start + 1] == 'c' || raw[start + 1] == 'C') &&
+            (raw[start + 2] == 'y' || raw[start + 2] == 'Y')
+        ) {
+            var end = start + 3
+            while (end < raw.length && (raw[end].isLetterOrDigit() || raw[end] == '_')) end++
+            val candidate = raw.substring(start, end)
+            val matched = actionByLowerToken[candidate.lowercase(Locale.ROOT)]
+            if (matched != null) return matched.token to (end - start)
+        }
         val next = raw[start + 1]
         return when (next) {
             '\\' -> "\\" to 2
@@ -255,6 +310,7 @@ internal object KeySymbolConfigCodec {
 
     private fun escapeToken(token: String): String {
         if (token.isEmpty()) return ""
+        actionByLowerToken[token.lowercase(Locale.ROOT)]?.let { return it.token }
         val sb = StringBuilder(token.length + 2)
         var i = 0
         while (i < token.length) {

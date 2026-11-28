@@ -42,6 +42,10 @@ data class CustomSymbolTab(
 object CustomSymbolTabs {
     private const val PREFS_NAME = "custom_symbol_tabs_prefs"
     private const val KEY_TABS_JSON = "custom_symbol_tabs_v1"
+    private const val KEY_TAB_ORDER_JSON = "symbol_tab_order_v1"
+
+    @Volatile private var cachedTabs: List<CustomSymbolTab>? = null
+    @Volatile private var cachedTabOrder: List<String>? = null
 
     const val TEMPLATE_CODE =
         "@title = 自定义\n" +
@@ -171,12 +175,14 @@ object CustomSymbolTabs {
     }
 
     fun load(context: Context): List<CustomSymbolTab> {
+        cachedTabs?.let { return it }
         val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_TABS_JSON, null) ?: return emptyList()
-        return decodeJson(raw)
+            .getString(KEY_TABS_JSON, null) ?: return emptyList<CustomSymbolTab>().also { cachedTabs = it }
+        return decodeJson(raw).also { cachedTabs = it }
     }
 
     fun save(context: Context, tabs: List<CustomSymbolTab>) {
+        cachedTabs = tabs
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_TABS_JSON, encodeJson(tabs))
@@ -190,10 +196,53 @@ object CustomSymbolTabs {
         return parsed
     }
 
+    fun updateFromCode(context: Context, id: String, code: String): CustomSymbolTab? {
+        val parsed = parseTabCode(code, id = id) ?: return null
+        val current = load(context)
+        val idx = current.indexOfFirst { it.id == id }
+        val updated = if (idx >= 0) {
+            current.toMutableList().apply { this[idx] = parsed }
+        } else {
+            current + parsed
+        }
+        save(context, updated)
+        return parsed
+    }
+
     fun remove(context: Context, id: String): List<CustomSymbolTab> {
         val updated = load(context).filterNot { it.id == id }
         save(context, updated)
+        val order = loadTabOrder(context)
+        if (id in order) saveTabOrder(context, order.filterNot { it == id })
         return updated
+    }
+
+    fun loadTabOrder(context: Context): List<String> {
+        cachedTabOrder?.let { return it }
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_TAB_ORDER_JSON, null) ?: return emptyList<String>().also { cachedTabOrder = it }
+        val parsed = runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { arr.optString(it) }.filter { it.isNotEmpty() }.distinct()
+        }.getOrDefault(emptyList())
+        cachedTabOrder = parsed
+        return parsed
+    }
+
+    fun saveTabOrder(context: Context, order: List<String>) {
+        val clean = order.filter { it.isNotEmpty() }.distinct()
+        cachedTabOrder = clean
+        val arr = JSONArray()
+        clean.forEach { arr.put(it) }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_TAB_ORDER_JSON, arr.toString())
+            .apply()
+    }
+
+    internal fun clearCache() {
+        cachedTabs = null
+        cachedTabOrder = null
     }
 
     internal fun encodeJson(tabs: List<CustomSymbolTab>): String {

@@ -99,6 +99,16 @@ class CustomSymbolTabsTest {
     }
 
     @Test
+    fun allTabsRespectsCustomOrder() {
+        val custom = CustomSymbolTabs.parseTabCode(CustomSymbolTabs.TEMPLATE_CODE, id = "custom_order")!!
+        val ordered = UnifiedSymbolCatalog.allTabs(listOf(custom), listOf("custom_order", UnifiedSymbolCatalog.TAB_EN, UnifiedSymbolCatalog.TAB_RECENT))
+        assertEquals("custom_order", ordered[0].id)
+        assertEquals(UnifiedSymbolCatalog.TAB_EN, ordered[1].id)
+        assertEquals(UnifiedSymbolCatalog.TAB_RECENT, ordered[2].id)
+        assertEquals(UnifiedSymbolCatalog.builtInTabs.size + 1, ordered.size)
+    }
+
+    @Test
     fun longPressNearestIndexPicksExactCellUnderFinger() {
         // 3 rows x 4 cols (10 items), left=0, top=-150, cellW=50, rowH=50
         // bottom row (indices 0..3): cy = -25; middle row (4..7): cy = -75; top row (8..9): cy = -125

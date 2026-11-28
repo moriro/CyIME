@@ -449,19 +449,33 @@ fun SwipeableKeyButton(
     // （[withGlideCornerMenu]），下角标打得到，照旧画（用户 11-11「关闭数字行滑行打不出 !@#」）。
     // 「上下滑输入符号」关着时（用户 11-14：关了提示还能滑出符号，要能真关）：直接上屏的角标不接上下滑、也不接长按。
     // 用户给字母设的上下滑动作（撤销、复制这类）和功能键的滑动不是角标，照旧。
+    val inputActions = LocalKeyboardInputActions.current
     val cornerSymbols = inputPreferences.cornerSymbolInput
-    val upSymbol = symbolInputText?.takeIf { it.isNotBlank() }
-    val downSymbol = symbolInputDownText?.takeIf { it.isNotBlank() }
+    val upSymbol = symbolInputText?.takeIf { it.isNotEmpty() }
+    val downSymbol = symbolInputDownText?.takeIf { it.isNotEmpty() }
     // 滑不出来的角标也不画（用户 11-16：功能关了还显示上下角标）。用户给这个字母设了动作的那一角照画动作名。
     // 只是不画，「上方/下方角标提示」存的值不动，功能打开后照原来的显示。
     val boundCorners = if (cornerSymbols || letterGroup?.length != 1) null to null
         else letterSwipeCornerLabels(letterGroup.lowercase())
     val upCornerOff = !cornerSymbols && upSymbol != null && boundCorners.first == null
     val downCornerOff = !cornerSymbols && downSymbol != null && boundCorners.second == null
-    val upCornerLabel = (swipeUpKeyLabel ?: swipeText).takeUnless { upCornerOff }
-    val downCornerLabel = swipeDownKeyLabel.takeUnless { reserveDragForGlide && !letterGlideOwnsDrag || downCornerOff }
-    val keyOnSwipe = onSwipe.takeUnless { !cornerSymbols && upSymbol != null }
-    val keyOnSwipeDown = onSwipeDown.takeUnless { !cornerSymbols && downSymbol != null }
+    val upCornerLabel = (swipeUpKeyLabel ?: swipeText)?.takeUnless { upCornerOff }
+        ?.let(com.kingzcheung.xime.settings.KeySymbolConfigCodec::displayLabel)
+    val downCornerLabel = swipeDownKeyLabel?.takeUnless { reserveDragForGlide && !letterGlideOwnsDrag || downCornerOff }
+        ?.let(com.kingzcheung.xime.settings.KeySymbolConfigCodec::displayLabel)
+    fun wrapActionCallback(cb: ((String) -> Unit)?): ((String) -> Unit)? = cb?.let { target ->
+        { emitted: String ->
+            val act = com.kingzcheung.xime.settings.KeySymbolConfigCodec.actionIdOf(emitted)
+            if (act != null && inputActions.onLetterSwipeAction != null) {
+                inputActions.onLetterSwipeAction.invoke(act)
+            } else {
+                target(emitted)
+            }
+        }
+    }
+    val keyOnSwipe = wrapActionCallback(onSwipe.takeUnless { !cornerSymbols && upSymbol != null })
+    val keyOnSwipeDown = wrapActionCallback(onSwipeDown.takeUnless { !cornerSymbols && downSymbol != null })
+    val wrappedLongPressSelect = wrapActionCallback(onLongPressSelect)
     // 角标提示关着时键上不画角标，滑动时照样提示要输入的符号（用户 11-14：长按有提示，上下滑没有）。
     val upHint = swipeText?.takeIf { it.isNotEmpty() } ?: upSymbol?.takeIf { keyOnSwipe != null }
     val downHint = swipeDownText?.takeIf { it.isNotEmpty() } ?: downSymbol?.takeIf { keyOnSwipeDown != null }
@@ -566,8 +580,10 @@ fun SwipeableKeyButton(
         inlineVerticalPreview = true,
         upText = upHint,
         downText = downHint,
-        upPreviewText = swipeUpKeyLabel?.takeIf { it.isNotEmpty() } ?: upHint,
-        downPreviewText = swipeDownKeyLabel?.takeIf { it.isNotEmpty() } ?: downHint,
+        upPreviewText = (swipeUpKeyLabel?.takeIf { it.isNotEmpty() } ?: upHint)
+            ?.let(com.kingzcheung.xime.settings.KeySymbolConfigCodec::displayLabel),
+        downPreviewText = (swipeDownKeyLabel?.takeIf { it.isNotEmpty() } ?: downHint)
+            ?.let(com.kingzcheung.xime.settings.KeySymbolConfigCodec::displayLabel),
         onUp = keyOnSwipe,
         onDown = keyOnSwipeDown,
         longPressItems = longPressItems.orEmpty(),
@@ -592,7 +608,7 @@ fun SwipeableKeyButton(
         keyWidth = buttonBounds.width,
         longPressMenuCells = longPressMenuCells,
         longPressTextMenu = longPressTextMenu,
-        onLongPressSelect = onLongPressSelect,
+        onLongPressSelect = wrappedLongPressSelect,
         longPressTimeoutMillis = longPressTimeoutMillis,
         onLongPressFeedback = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) },
     ).let { actions ->
@@ -606,9 +622,8 @@ fun SwipeableKeyButton(
         else actions.withSymbolInput(if (keepSymbolSwipeOnLongPress) SymbolInputMode.LONG_PRESS else symbolInputMode,
             symbolInputText, keepSymbolSwipeOnLongPress, inputPreferences.symbolLongPressMs, customLongPressSymbols)
     }.let {
-        if (followSymbolSwipeDirection) it.withSymbolSwipeDirection(inputPreferences.reverseSymbolSwipe) else it
+        if (followSymbolSwipeDirection) it.withSymbolSwipeDirection(inputPreferences.effectiveSymbolSwipeReversed) else it
     }
-    val inputActions = LocalKeyboardInputActions.current
     val bindings = if (inputActions.englishLetters) inputPreferences.englishLetterSwipes else inputPreferences.chineseLetterSwipes
     val effectiveActions = if (bindings.isEmpty() || letterSwipeLayout ||
         flick != null || letterGroup?.length != 1 || inputActions.onLetterSwipeAction == null) gestureActions
@@ -1242,7 +1257,7 @@ fun SwipeableIconKeyButton(
     val currentSwipeDownLabel by rememberUpdatedState(swipeDownLabel)
     // 删除键另有「删除键单独反向」，实际方向见 deleteSwipeReversed；其他键只跟「反转上下滑方向」。
     val swapVertical by rememberUpdatedState(followSymbolSwipeDirection &&
-        !LocalKeyboardInputPreferences.current.let { if (deleteKey) it.deleteSwipeReversed else it.reverseSymbolSwipe })
+        !LocalKeyboardInputPreferences.current.let { if (deleteKey) it.deleteSwipeReversed else it.effectiveSymbolSwipeReversed })
     var isPressed by remember { mutableStateOf(false) }
     var flickPreview by remember { mutableStateOf<KeyFlickPreview?>(null) }
     var buttonBounds by remember { mutableStateOf(Rect(0f, 0f, 0f, 0f)) }

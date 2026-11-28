@@ -89,6 +89,14 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean(KEY_SYMBOL_TAB_AT_BOTTOM, atBottom).apply()
     }
 
+    /** 打开符号面板时自动展开拉高；默认关。 */
+    const val KEY_SYMBOL_AUTO_EXPAND = "symbol_auto_expand"
+    fun isSymbolAutoExpandEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_SYMBOL_AUTO_EXPAND, false)
+    fun setSymbolAutoExpandEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_SYMBOL_AUTO_EXPAND, enabled).apply()
+    }
+
     /** 主题外观：不显示按键边框（默认关，显示完整键帽）。 */
     const val KEY_HIDE_KEY_BORDERS = "hide_key_borders"
     fun isHideKeyBorders(context: Context): Boolean =
@@ -563,6 +571,15 @@ object SettingsPreferences {
     const val KEY_SHOW_PREEDIT_PREVIEW = "show_preedit_preview"
     const val KEY_INLINE_PREEDIT_PREVIEW = "inline_preedit_preview"
     const val KEY_PREEDIT_BUBBLE_OPACITY = "preedit_bubble_opacity"
+    /** 拼音小标签 / 方块 / 整行 / 气泡的字号缩放比例（0.75~1.4，默认 1.0）。 */
+    const val KEY_PREEDIT_TEXT_SCALE = "preedit_text_scale"
+    fun normalizePreeditTextScale(scale: Float): Float =
+        if (!scale.isFinite()) 1f else (kotlin.math.round(scale.coerceIn(0.75f, 1.4f) * 20f) / 20f)
+    fun preeditTextScale(context: Context): Float =
+        normalizePreeditTextScale(getPrefs(context).getFloat(KEY_PREEDIT_TEXT_SCALE, 1f))
+    fun setPreeditTextScale(context: Context, scale: Float) {
+        getPrefs(context).edit().putFloat(KEY_PREEDIT_TEXT_SCALE, normalizePreeditTextScale(scale)).apply()
+    }
     /** 「拼音显示声调」（用户 11-20）：气泡／小签里的拼音按首选的读音标调，只改显示。新键，默认关（拼音显示默认照原样）。 */
     const val KEY_PREEDIT_TONES = "preedit_tones"
     fun preeditTones(context: Context) = getPrefs(context).getBoolean(KEY_PREEDIT_TONES, false)
@@ -681,7 +698,10 @@ object SettingsPreferences {
     }
 
     fun setCandidateCommentContent(context: Context, content: CandidateCommentContent) {
-        getPrefs(context).edit().putString(KEY_CANDIDATE_COMMENT_CONTENT, content.name).apply()
+        getPrefs(context).edit()
+            .putString(KEY_CANDIDATE_COMMENT_CONTENT, content.name)
+            .putBoolean(KEY_HANDWRITING_WUBI_HINTS, content == CandidateCommentContent.WUBI)
+            .apply()
     }
 
     fun showCandidateComments(context: Context): Boolean {

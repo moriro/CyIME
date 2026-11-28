@@ -586,7 +586,7 @@ fun CandidateBar(
             // 整行排进了上面那一行时不再另弹小窗。
             PreeditBubbleHost(pinyinTabMode && !stripInRow) { hidden ->
                 // 首选是纠错来的：小签显示纠正后的读音，改动的字母标红。
-                val tabColor = preeditTabColor(themeSurface)
+                val tabColor = preeditTabColor(if (glassEnabled) themeSurface else protectedVisuals.backgroundColor)
                 val tabText = readableThemeText(protectedVisuals.textColor, tabColor.copy(alpha = 1f))
                 val (tabLabel, corrected) = preeditLineLabel(state, preeditText, tabText, protectedVisuals.accentColor)
                 PreeditTab(LocalPreeditToneText.current?.let { tabLabel.withSameLengthText(it) } ?: tabLabel,
@@ -1349,7 +1349,8 @@ private fun PreeditStripRow(text: androidx.compose.ui.text.AnnotatedString, text
     val bounds = remember { mutableStateOf<IntRect?>(null) }
     val tap = remember { PreeditTapPoint() }
     val slop = with(LocalDensity.current) { PreeditTapSlop.toPx() }
-    val sizeSp = PREEDIT_TAB_TEXT_SP * LocalCandidateSizeFactor.current
+    val preeditScale = LocalKeyboardInputPreferences.current.preeditTextScale
+    val sizeSp = PREEDIT_TAB_TEXT_SP * LocalCandidateSizeFactor.current * preeditScale
     val barScale = LocalCandidateBarScale.current
     val origin = LocalPreeditOrigin.current
     val edit: (() -> Unit)? = onEdit?.let { open -> {
@@ -1780,7 +1781,7 @@ private fun PreeditPreview(text: String, visuals: CandidateBarVisuals, onEdit: (
             glass.blurRadiusDp, with(density) { 4.dp.toPx() }, hidden)
     }
     val origin = LocalPreeditOrigin.current
-    val fontSp = PreeditStyle.FontSize.value
+    val fontSp = PreeditStyle.FontSize.value * LocalKeyboardInputPreferences.current.preeditTextScale
     val vertical = with(density) { 6.dp.roundToPx() }
     val edit: ((Int?) -> Unit)? = onEdit?.let { open -> { letters: Int? ->
         // 编辑条从气泡的底色块处渐渐变长（用户 11-21：原来的样式只要逐渐变长）。
@@ -1851,13 +1852,15 @@ private fun PreeditTab(text: androidx.compose.ui.text.AnnotatedString, textColor
     val platformDensity = LocalContext.current.resources.displayMetrics.density
     // 轮廓（11-21 他：「有什么区别?」）：底色和键盘一样，深色主题下键盘色又和应用底色差不多，小签、方块、顶上一行
     // 只剩一行字，看不出形状。沿上边和两侧描一圈细线（底边接着键盘，不描），三种形状一眼分得出。
-    val outline = textColor.copy(alpha = PREEDIT_TAB_OUTLINE_ALPHA)
+    val outline = textColor.copy(alpha = if (block) PREEDIT_TAB_OUTLINE_ALPHA else PREEDIT_TAB_SOFT_OUTLINE_ALPHA)
     val glass = LocalKeyboardInputPreferences.current.frostedGlass.normalized()
+    val preeditScale = LocalKeyboardInputPreferences.current.preeditTextScale
+    val lineCornerDp = cardCorner.coerceIn(8.dp, 14.dp)
     if (floatingPreeditBlurBehind(glass)) PreeditBubbleBlur(tabBounds.value, glass.blurRadiusDp,
-        if (strip) cardCornerPx else if (block) 0f else 8f * platformDensity, hidden)
-    val sizeSp = (if (block) 18f else PREEDIT_TAB_TEXT_SP) * LocalCandidateSizeFactor.current
+        if (strip) cardCornerPx else if (block) 0f else lineCornerDp.value * platformDensity, hidden)
+    val sizeSp = (if (block) 18f else PREEDIT_TAB_TEXT_SP) * LocalCandidateSizeFactor.current * preeditScale
     val size = sizeSp.sp
-    val height = if (block) PREEDIT_BLOCK_HEIGHT else PREEDIT_TAB_HEIGHT
+    val height = (if (block) PREEDIT_BLOCK_HEIGHT else PREEDIT_TAB_HEIGHT) * preeditScale.coerceIn(0.85f, 1.35f)
     val origin = LocalPreeditOrigin.current
     val tap = remember { PreeditTapPoint() }
     val slop = with(density) { PreeditTapSlop.toPx() }
@@ -1878,10 +1881,10 @@ private fun PreeditTab(text: androidx.compose.ui.text.AnnotatedString, textColor
         val corner = when {
             strip -> with(popupDensity) { cardCornerPx.toDp() }
             block -> 0.dp
-            else -> 8.dp
+            else -> lineCornerDp
         }
-        val startCorner = if (strip || !left) corner else 0.dp
-        val endCorner = if (strip || !right) corner else 0.dp
+        val startCorner = if (strip || !left || !block) corner else 0.dp
+        val endCorner = if (strip || !right || !block) corner else 0.dp
         val shape = RoundedCornerShape(topStart = startCorner, topEnd = endCorner)
         // 清空后透明的那几帧要整块透明：透明层放在最外面。以前放在底色、描边之后，只把字藏了，底色和描边照画，
         // 拼音一空小签缩成最小宽度的空壳；窗口拆掉时系统又拿这一帧放约半秒的退出动画（11-23 他：上屏、清空后
@@ -1917,6 +1920,7 @@ private fun PreeditTab(text: androidx.compose.ui.text.AnnotatedString, textColor
 }
 
 internal const val PREEDIT_TAB_OUTLINE_ALPHA = 0.28f
+internal const val PREEDIT_TAB_SOFT_OUTLINE_ALPHA = 0.12f
 
 /** 沿上边和两侧描 1dp 细线，上两角按 [startCorner]/[endCorner] 的圆角走；底边接着键盘，不描。 */
 internal fun Modifier.preeditTabOutline(color: Color, startCorner: androidx.compose.ui.unit.Dp,
@@ -1980,10 +1984,14 @@ internal val PreeditPopupBoundsKey = androidx.compose.ui.semantics.SemanticsProp
 /** 小签的底色：键盘面板的底色、不透明，看上去是键盘往上长出来的一块；开玻璃时和气泡一样半透明并垫模糊。 */
 @Composable
 internal fun preeditTabColor(fallbackSurface: Color): Color {
-    val surface = com.kingzcheung.xime.ui.theme.LocalMaterialPalette.current?.surface ?: fallbackSurface
+    val paletteSurface = com.kingzcheung.xime.ui.theme.LocalMaterialPalette.current?.surface
+    val surface = if (fallbackSurface != Color.Unspecified && fallbackSurface.alpha > 0f) fallbackSurface
+        else paletteSurface ?: fallbackSurface
     val glass = LocalKeyboardInputPreferences.current.frostedGlass
-    return if (glass.enabled) floatingPreeditColor(surface, Color.Unspecified)
-        else preeditBubbleColor(surface, Color.Unspecified, blurBehind = false)
+    return if (glass.enabled) {
+        val norm = glass.normalized()
+        surface.copy(alpha = norm.backgroundOpacity.coerceIn(0.45f, PREEDIT_BUBBLE_GLASS_ALPHA))
+    } else preeditBubbleColor(surface, Color.Unspecified, blurBehind = false)
 }
 
 /**
@@ -2167,14 +2175,15 @@ internal fun PreeditLabel(text: String, visuals: CandidateBarVisuals,
             .withDrawnStrokes(LocalStrokeGlyphDrawing.current)
         val strokeContent = strokeInlineContent(textColor)
         val textStyle = LocalTextStyle.current.copy(shadow = visuals.textShadow)
+        val preeditFontSize = PreeditStyle.FontSize * LocalKeyboardInputPreferences.current.preeditTextScale
         if (maxLines <= 1) {
-            Text(annotated, color = textColor, fontSize = PreeditStyle.FontSize, maxLines = 1,
+            Text(annotated, color = textColor, fontSize = preeditFontSize, maxLines = 1,
                 softWrap = false, style = textStyle, inlineContent = strokeContent, onTextLayout = tap::layout,
                 modifier = Modifier.horizontalScroll(scrollState).then(tap.textModifier()).testTag("candidate-preedit-text"))
         } else {
             // 长拼音折成几行，不再一行横穿整个应用、后半截被切掉（用户 10-31 截图）。
             val density = LocalDensity.current
-            val lineHeight = PreeditStyle.FontSize * 1.35f
+            val lineHeight = preeditFontSize * 1.35f
             val viewportPx = with(density) { (lineHeight * maxLines).roundToPx() }
             val lines = rememberScrollState()
             var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
@@ -2194,7 +2203,7 @@ internal fun PreeditLabel(text: String, visuals: CandidateBarVisuals,
                 }
                 lines.scrollTo(target.coerceIn(0, lines.maxValue))
             }
-            Text(annotated, color = textColor, fontSize = PreeditStyle.FontSize, lineHeight = lineHeight,
+            Text(annotated, color = textColor, fontSize = preeditFontSize, lineHeight = lineHeight,
                 softWrap = true, style = textStyle, inlineContent = strokeContent, onTextLayout = { layout = it; tap.layout(it) },
                 modifier = Modifier.padding(vertical = 4.dp)
                     .heightIn(max = with(density) { viewportPx.toDp() })

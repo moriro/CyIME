@@ -10,11 +10,13 @@ import org.json.JSONArray
  * 兼容 emoji ZWJ 组合序列与任意符号字符）。
  */
 object RecentUsageStore {
-    const val MAX_COUNT = 32
+    const val MAX_COUNT = 48
     private const val PREFS_NAME = "recent_usage"
     const val KEY_RECENT_EMOJIS = "recent_emojis"
     const val KEY_RECENT_KAOMOJI = "recent_kaomoji"
     const val KEY_RECENT_SYMBOLS = "recent_symbols"
+
+    private val memoryCache = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
 
     /**
      * LRU 核心逻辑（纯函数，便于单测）：置顶去重 + 上限截断。
@@ -24,22 +26,30 @@ object RecentUsageStore {
         (listOf(value) + list.filter { it != value }).take(maxCount)
 
     fun get(context: Context, key: String): List<String> {
+        memoryCache[key]?.let { return it }
         val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(key, null) ?: return emptyList()
-        return runCatching {
+            .getString(key, null) ?: return emptyList<String>().also { memoryCache[key] = it }
+        val parsed = runCatching {
             val arr = JSONArray(raw)
             List(arr.length()) { arr.getString(it) }
         }.getOrDefault(emptyList())
+        memoryCache[key] = parsed
+        return parsed
     }
 
     /** 记录一次使用并持久化，返回更新后的列表（供 UI 状态直接刷新）；无痕时（含密码框）不记，原样返回。 */
     fun record(context: Context, key: String, value: String): List<String> {
         if (IncognitoState.active) return get(context, key)
         val updated = record(get(context, key), value)
+        memoryCache[key] = updated
         val arr = JSONArray()
         updated.forEach { arr.put(it) }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putString(key, arr.toString()).apply()
         return updated
+    }
+
+    internal fun clearMemoryCache() {
+        memoryCache.clear()
     }
 }

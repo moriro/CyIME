@@ -6,12 +6,12 @@ package com.kingzcheung.xime.ui.keyboard
  * 原「手势预设」（滑动／长按／英文滑行）只是「角标输入方式」和「滑行输入」的组合，已去掉。
  */
 enum class CornerInputChoice(val label: String) {
-    /** 滑动出角标，长按没有反应。 */
-    SWIPE("滑动输入"),
-    /** 滑动出角标，长按弹出字母气泡（大小写、带声调的字母）。原「长按弹出字母气泡」开关。 */
-    SWIPE_BUBBLE("滑动＋字母气泡"),
-    /** 长按出上方角标，另一个方向滑动出下方角标。 */
-    LONG_PRESS("长按输入");
+    /** 拂动出角标，长按没有反应。 */
+    SWIPE("拂动输入"),
+    /** 拂动出角标，长按弹出多符号/字母气泡。 */
+    SWIPE_BUBBLE("拂动输入+长按气泡"),
+    /** 滑行输入，长按弹出角标与扩展符号气泡。 */
+    LONG_PRESS("滑行输入+长按气泡");
 
     /** 选它时写回的值；选「长按输入」照旧顺带打开九键拂动（[InputGestureLocks.withSymbolInputMode]）。 */
     fun applyTo(settings: KeyboardInputPreferences): KeyboardInputPreferences = when (this) {

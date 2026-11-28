@@ -237,14 +237,20 @@ private fun CandidateCancelContent(show: Boolean) {
     }
 }
 
-/** 候选注释内容：拼音／编码，或中英释义。 */
+/** 候选注释内容：拼音、五笔编码，或当前语言⇌英文释义。 */
 @Composable
 internal fun CandidateCommentContentIllustration(content: com.kingzcheung.xime.settings.CandidateCommentContent) {
     val hint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-    val gloss = content == com.kingzcheung.xime.settings.CandidateCommentContent.GLOSS
+    val pairs = when (content) {
+        com.kingzcheung.xime.settings.CandidateCommentContent.PINYIN ->
+            listOf("你好" to " nǐ hǎo", "苹果" to " píng guǒ")
+        com.kingzcheung.xime.settings.CandidateCommentContent.WUBI ->
+            listOf("你好" to " wqvb", "苹果" to " agjs")
+        com.kingzcheung.xime.settings.CandidateCommentContent.GLOSS ->
+            listOf("你好" to " hello", "apple" to " 苹果")
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-        listOf(if (gloss) "你好" to " hello" else "你好" to " nǐ hǎo",
-            if (gloss) "apple" to " 苹果" else "苹果" to " píng guǒ").forEachIndexed { index, (word, note) ->
+        pairs.forEachIndexed { index, (word, note) ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surface)
                 .padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.Bottom) {
                 androidx.compose.material3.Text(word, fontSize = 13.sp, maxLines = 1, fontWeight = if (index == 0) FontWeight.Medium else null,
@@ -441,8 +447,8 @@ internal fun CornerInputIllustration(
     upHint: Boolean = true,
     downHint: Boolean = true,
 ) {
-    val down = "↓下滑"
-    val up = "↑上滑"
+    val down = "↓下拂"
+    val up = "↑上拂"
     val top = if (reversed) up else down
     val bottom = if (reversed) down else up
     MiniKey("a", "@".takeIf { upHint }, "1".takeIf { downHint })
@@ -460,8 +466,8 @@ internal fun CornerInputIllustration(
                 GestureLine("长按", "A á")
             }
             com.kingzcheung.xime.ui.keyboard.CornerInputChoice.LONG_PRESS -> {
-                if (upHint) GestureLine("长按", "@")
-                if (downHint) GestureLine(bottom, "1")
+                GestureLine("滑行", "连写")
+                if (upHint || downHint) GestureLine("长按", "@ 1")
             }
         }
     }

@@ -171,21 +171,6 @@ private fun LayoutDisplayPage(
                             symbolReturn = it; SettingsPreferences.setSymbolReturnAfterPickEnabled(context, it)
                         })
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    var symbolTabAtBottom by remember { mutableStateOf(SettingsPreferences.isSymbolTabAtBottom(context)) }
-                    SettingsToggleItem(Icons.TwoTone.VerticalAlignBottom, "符号栏分类置底",
-                        "符号键盘的分类标签栏显示在底部；关闭时显示在顶部",
-                        checked = symbolTabAtBottom, onCheckedChange = {
-                            symbolTabAtBottom = it; SettingsPreferences.setSymbolTabAtBottom(context, it)
-                        })
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    var showCustomSymbolTabsDialog by remember { mutableStateOf(false) }
-                    SettingsItem(Icons.TwoTone.EmojiSymbols, "自定义符号分类",
-                        "通过复制粘贴方案文本新增、导出或删除符号分类标签",
-                        onClick = { showCustomSymbolTabsDialog = true }, showArrow = true)
-                    if (showCustomSymbolTabsDialog) {
-                        CustomSymbolTabsSettingsDialog(onDismiss = { showCustomSymbolTabsDialog = false })
-                    }
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     var enterSends by remember { mutableStateOf(SettingsPreferences.isEnterSendsEnabled(context)) }
                     SettingsToggleItem(Icons.AutoMirrored.TwoTone.Send, "回车发送",
                         "应用支持时，回车直接发送消息，长按回车换行",
@@ -433,6 +418,31 @@ private fun LayoutDisplayPage(
                                             modifier = Modifier.weight(1f), align = align, testTag = "preedit-align:$align")
                                     }
                                 }
+                            }
+                            var preeditScale by remember { mutableStateOf(SettingsPreferences.preeditTextScale(context)) }
+                            Column(
+                                modifier = Modifier
+                                    .settingsSearchAnchor("拼音大小", bleed = 16.dp, bleedVertical = 6.dp)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = "拼音大小：${kotlin.math.round(preeditScale * 100).toInt()}%",
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                Text(
+                                    text = "调整小标签、方块、整行与气泡中的拼音字号",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Slider(
+                                    value = preeditScale,
+                                    onValueChange = { preeditScale = SettingsPreferences.normalizePreeditTextScale(it) },
+                                    onValueChangeFinished = { SettingsPreferences.setPreeditTextScale(context, preeditScale) },
+                                    valueRange = 0.75f..1.4f,
+                                    steps = 12,
+                                    modifier = Modifier.testTag("preedit-text-scale-slider"),
+                                )
                             }
                             // 贴边拼音显示纠正读音（#586，默认开 = 原来的样子）：只在小标签、方块、整行时显示，气泡本来就照打的字母。
                             if (preeditStyle != SettingsPreferences.PREEDIT_STYLE_BUBBLE) {
@@ -738,14 +748,15 @@ private fun LayoutDisplayPage(
                         Text("自动：宽时显示，窄时隐藏",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp))
+                        val modeOrder = listOf(
+                            com.kingzcheung.xime.settings.CandidateCommentMode.AUTO to "自动",
+                            com.kingzcheung.xime.settings.CandidateCommentMode.HIDE to "隐藏",
+                            com.kingzcheung.xime.settings.CandidateCommentMode.SHOW to "显示",
+                        )
                         Row(Modifier.fillMaxWidth().choiceCardRowHeight(136.dp).padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            com.kingzcheung.xime.settings.CandidateCommentMode.entries.forEach { mode ->
-                                IllustratedChoiceCard(when (mode) {
-                                    com.kingzcheung.xime.settings.CandidateCommentMode.AUTO -> "自动"
-                                    com.kingzcheung.xime.settings.CandidateCommentMode.SHOW -> "显示"
-                                    com.kingzcheung.xime.settings.CandidateCommentMode.HIDE -> "隐藏"
-                                }, commentMode == mode,
+                            modeOrder.forEach { (mode, label) ->
+                                IllustratedChoiceCard(label, commentMode == mode,
                                     onClick = {
                                         commentMode = mode
                                         SettingsPreferences.setCandidateCommentMode(context, mode)
@@ -760,19 +771,11 @@ private fun LayoutDisplayPage(
 
                     // 注释隐藏时内容选项无意义：整段不显示，也不会触发释义词典下载。
                     if (commentMode != com.kingzcheung.xime.settings.CandidateCommentMode.HIDE) {
-                        val prefs = SettingsPreferences.getPrefsPublic(context)
-                        var wubiHints by remember { mutableStateOf(prefs.getBoolean(SettingsPreferences.KEY_HANDWRITING_WUBI_HINTS, false)) }
-                        SettingsToggleItem(Icons.TwoTone.FormatColorFill, "手写候选显示五笔编码",
-                            "用五笔方案时，手写候选显示五笔编码", wubiHints, {
-                                wubiHints = it
-                                prefs.edit().putBoolean(SettingsPreferences.KEY_HANDWRITING_WUBI_HINTS, it).apply()
-                            })
                         var commentContent by remember { mutableStateOf(SettingsPreferences.candidateCommentContent(context)) }
                         Column(Modifier.settingsSearchAnchor("候选注释内容")) {
                             Text("候选注释内容", style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp))
-                            // 九键「去掉 0 键，回车加高」开着时没有「下一项」，不写九键那半句（用户 11-15）。
-                            Text("释义：中文候选显示英文，英文候选显示中文",
+                            Text("拼音、五笔编码，或当前语言⇌英文释义",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 16.dp))
                             var glossDownloadRequest by remember { mutableStateOf(0) }
@@ -784,14 +787,14 @@ private fun LayoutDisplayPage(
                                 com.kingzcheung.xime.settings.CandidateCommentContent.entries.forEach { content ->
                                     IllustratedChoiceCard(when (content) {
                                         com.kingzcheung.xime.settings.CandidateCommentContent.PINYIN -> "拼音"
-                                        com.kingzcheung.xime.settings.CandidateCommentContent.GLOSS -> "释义"
+                                        com.kingzcheung.xime.settings.CandidateCommentContent.WUBI -> "五笔"
+                                        com.kingzcheung.xime.settings.CandidateCommentContent.GLOSS -> "当前语言⇌英文"
                                     }, commentContent == content,
                                         onClick = {
-                                            // 刚选释义且词典没下载：直接开始下载，不让用户去商店找。
+                                            // 刚选当前语言⇌英文且词典没下载：直接开始下载，不让用户去商店找。
                                             if (content == com.kingzcheung.xime.settings.CandidateCommentContent.GLOSS &&
                                                 commentContent != content) glossDownloadRequest++
-                                            // 「自动」在手机竖屏（候选栏不到 480dp）不显示注释，选了释义也看不到英文（B 站反馈 10-31）。
-                                            // 选释义就是要看释义：自动改成显示，上面的选择跟着变，想窄屏隐藏可以再改回自动。
+                                            // 「自动」在手机竖屏（候选栏不到 480dp）不显示注释，选了释义时切到显示。
                                             if (content == com.kingzcheung.xime.settings.CandidateCommentContent.GLOSS &&
                                                 commentMode == com.kingzcheung.xime.settings.CandidateCommentMode.AUTO) {
                                                 commentMode = com.kingzcheung.xime.settings.CandidateCommentMode.SHOW
@@ -801,7 +804,7 @@ private fun LayoutDisplayPage(
                                             SettingsPreferences.setCandidateCommentContent(context, content)
                                             com.kingzcheung.xime.gloss.CandidateGlossary.prepare(context)
                                         },
-                                        modifier = Modifier.weight(1f), tag = "candidate-comment-content:${content.name}") {
+                                        modifier = Modifier.weight(1f), tag = "candidate-comment-content:${content.name}", titleMaxLines = 2) {
                                         CandidateCommentContentIllustration(content)
                                     }
                                 }

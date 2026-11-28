@@ -4141,3 +4141,25 @@ Rime 官方五笔86，支持拼音反查。	Official Rime Wubi 86 with pinyin lo
 自动回到主键盘	Auto return to keyboard
 双击左下角 !@#	Double-tap !@# at bottom left
 快速连点两下锁定一次 Ctrl，再点一次或使用一次后自动恢复。	Quickly double-tap to latch one-shot Ctrl; tap again or use once to release.
+手势方案	Gesture scheme
+拂动输入	Flick input
+拂动输入+长按气泡	Flick + long-press popup
+滑行输入+长按气泡	Glide + long-press popup
+长按触发时间	Long-press trigger time
+拂动反转	Reverse flick direction
+拂动方向修正	Flick direction fix
+按角标位置定向：上方角标上拂输出，下方角标下拂输出	Match corner positions: flick up for top hint, flick down for bottom hint
+自动展开符号面板	Auto-expand symbol panel
+打开符号面板时自动拉高展开	Automatically expand the symbol panel when opened
+符号面板	Symbol panel
+符号面板设置	Symbol panel settings
+拼音大小	Pinyin size
+拼音大小：{0}%	Pinyin size: {0}%
+调整小标签、方块、整行与气泡中的拼音字号	Adjust pinyin text size for tab, block, strip and bubble styles
+当前语言⇌英文	Current language ⇌ English
+五笔	Wubi
+保存修改	Save changes
+取消编辑，切回新建	Cancel editing
+分类标签（可排序、编辑）	Category tabs (reorder & edit)
+分类标签排序与管理	Reorder & manage tabs
+详细编辑	Full editor

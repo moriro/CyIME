@@ -1257,9 +1257,16 @@ fun KeyboardView(
             val showHandwritingCandidates = isHandwritingPage && handwritingCandidates.isNotEmpty()
             // 中文手写候选的注释是读音（带声调），忘了读音的字写出来对一下；释义模式下也显示读音。
             val handwritingChinese = isHandwritingPage && state.inputProfile.language == InputLanguage.CHINESE
-            val wubiHints = handwritingChinese && inputPreferences.handwritingWubiHints &&
-                state.inputProfile.scheme in setOf(com.kingzcheung.xime.settings.InputScheme.WUBI,
-                    com.kingzcheung.xime.settings.InputScheme.WUBI_PINYIN)
+            val commentContentPref = remember(state.inputSessionId, inputPreferences.handwritingWubiHints) {
+                SettingsPreferences.candidateCommentContent(handwritingContext)
+            }
+            val wubiHints = handwritingChinese && (
+                commentContentPref == com.kingzcheung.xime.settings.CandidateCommentContent.WUBI ||
+                    inputPreferences.handwritingWubiHints
+                ) && state.inputProfile.scheme in setOf(
+                    com.kingzcheung.xime.settings.InputScheme.WUBI,
+                    com.kingzcheung.xime.settings.InputScheme.WUBI_PINYIN,
+                )
             LaunchedEffect(handwritingChinese, wubiHints) {
                 if (handwritingChinese && !wubiHints) com.kingzcheung.xime.handwriting.HanziPinyin.load(handwritingContext)
             }
@@ -2752,10 +2759,11 @@ fun KeyboardView(
                     }
                     is OverlayRoute.Emoji, is OverlayRoute.Symbol -> {
                         val openedFromEmoji = p.route is OverlayRoute.Emoji
+                        val symbolContext = LocalContext.current
                         CompositionLocalProvider(LocalKeyReleaseFeedback provides callbacks.onKeyRelease) {
                             UnifiedSymbolKeyboardLayout(
                                 onSelect = { symbol ->
-                                    if (symbol == "delete" || symbol == "clear_all" || symbol == "undo_clear") {
+                                    if (symbol == "delete" || symbol == "clear_all" || symbol == "undo_clear" || symbol == "enter") {
                                         callbacks.onKeyPress(symbol, false)
                                     } else {
                                         callbacks.onCommitText?.invoke(symbol)
@@ -2769,15 +2777,23 @@ fun KeyboardView(
                                     if (openedFromEmoji) viewModel.closeOverlay()
                                     else viewModel.returnToTextKeyboard()
                                 },
+                                onEnter = { callbacks.onKeyPress("enter", false) },
+                                onOpenSymbolSettings = {
+                                    viewModel.closeOverlay()
+                                    runCatching {
+                                        symbolContext.startActivity(
+                                            android.content.Intent(symbolContext, com.kingzcheung.xime.CustomLayoutActivity::class.java)
+                                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                .putExtra("edit_symbols", true)
+                                                .putExtra("symbol_target", "symbol_panel"),
+                                        )
+                                    }
+                                },
                                 onKeyPressDown = callbacks.onKeyPressDown,
                                 onKeyRelease = callbacks.onKeyRelease,
                                 onDeleteFace = callbacks.onDeleteKaomoji,
                                 pickedKaomoji = pickedKaomoji,
-                                initialTabId = if (openedFromEmoji) {
-                                    com.kingzcheung.xime.data.UnifiedSymbolCatalog.TAB_EMOJI
-                                } else {
-                                    com.kingzcheung.xime.data.UnifiedSymbolCatalog.TAB_EN
-                                },
+                                initialTabId = com.kingzcheung.xime.data.UnifiedSymbolCatalog.TAB_RECENT,
                                 backgroundColor = keyboardBgColor,
                                 textColor = keyTextColor,
                                 accentColor = accentColor,

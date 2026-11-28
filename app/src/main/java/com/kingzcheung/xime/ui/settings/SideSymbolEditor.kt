@@ -30,7 +30,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import com.kingzcheung.xime.settings.KeySymbolConfigCodec
 import com.kingzcheung.xime.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -169,6 +173,94 @@ internal fun SideSymbolEditor(target: SideSymbolTarget, onResetReady: ((() -> Un
             }
             else -> Unit
         }
+        var editingCode by remember(page) { mutableStateOf(false) }
+        OutlinedButton(
+            onClick = { editingCode = true },
+            modifier = Modifier.testTag("side-symbol-code-btn:${page.key}"),
+        ) {
+            Text("编辑")
+        }
+        if (editingCode) {
+            val initialCode = remember(page, lists) {
+                buildString {
+                    for (t in targets) {
+                        if (targets.size > 1) append("# ${t.label}\n")
+                        val cur = items(t)
+                        cur.forEachIndexed { idx, v ->
+                            val prefix = if (targets.size > 1) "${t.key}_${idx + 1}" else "${idx + 1}"
+                            val formatted = KeySymbolConfigCodec.formatValue(listOf(v))
+                            append("$prefix = $formatted\n")
+                        }
+                        if (targets.size > 1) append('\n')
+                    }
+                }.trimEnd()
+            }
+            var codeText by remember(page, editingCode) { mutableStateOf(initialCode) }
+            AlertDialog(
+                onDismissRequest = { editingCode = false },
+                title = { Text("编辑 ${sideSymbolPageLabel(page)}") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "每行 序号 = 符号，支持 \\s \\w \\t \\uXXXX 转义，按顺序写入格子。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedTextField(
+                            value = codeText,
+                            onValueChange = { codeText = it },
+                            textStyle = TextStyle(fontFamily = FontFamily.Monospace),
+                            minLines = 6,
+                            maxLines = 14,
+                            modifier = Modifier.fillMaxWidth().testTag("side-symbol-code-input"),
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val parsed = KeySymbolConfigCodec.parseSchemeCode(codeText)
+                        if (targets.size == 1) {
+                            val t = targets.first()
+                            val nextItems = parsed.entries.values
+                                .mapNotNull { it.firstOrNull()?.takeIf { s -> s.isNotEmpty() } }
+                            val limit = t.slots
+                            val finalList = if (limit != null) {
+                                val base = items(t).toMutableList()
+                                nextItems.take(limit).forEachIndexed { i, v ->
+                                    if (i < base.size) base[i] = v else base += v
+                                }
+                                base
+                            } else {
+                                nextItems.ifEmpty { items(t) }
+                            }
+                            save(t, finalList)
+                        } else {
+                            for (t in targets) {
+                                val nextItems = parsed.entries
+                                    .filterKeys { it.startsWith("${t.key}_") }
+                                    .values
+                                    .mapNotNull { it.firstOrNull()?.takeIf { s -> s.isNotEmpty() } }
+                                if (nextItems.isNotEmpty()) {
+                                    val limit = t.slots
+                                    val finalList = if (limit != null) {
+                                        val base = items(t).toMutableList()
+                                        nextItems.take(limit).forEachIndexed { i, v ->
+                                            if (i < base.size) base[i] = v else base += v
+                                        }
+                                        base
+                                    } else nextItems
+                                    save(t, finalList)
+                                }
+                            }
+                        }
+                        editingCode = false
+                    }) { Text("应用") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { editingCode = false }) { Text("取消") }
+                },
+            )
+        }
     }
 
     editingTarget?.let { of ->
@@ -178,8 +270,11 @@ internal fun SideSymbolEditor(target: SideSymbolTarget, onResetReady: ((() -> Un
         val canGrow = of.slots == null
         fun finish() {
             editingKey = null
-            // 不去空格：「, 」后面的空格是用户要的（11-22）。全是空格也算一格（上屏空格）。
-            val value = SideSymbolTarget.cellText(draft)
+            // 支持转义（如 \s \w \t \uXXXX），纯文本原样保留空格。
+            val rawValue = if ('\\' in draft) {
+                KeySymbolConfigCodec.parseValue("$draft;").firstOrNull().orEmpty()
+            } else draft
+            val value = SideSymbolTarget.cellText(rawValue)
             if (adding) { if (value.isNotEmpty()) save(of, list + value) }
             else if (value != list[index]) save(of, list.toMutableList().also { it[index] = value })
         }
@@ -234,8 +329,16 @@ private fun SlotCell(text: String?, active: Boolean, tag: String, modifier: Modi
         .clickable(onClick = onClick).padding(horizontal = 4.dp).testTag(tag),
         contentAlignment = Alignment.Center) {
         if (text == null) Icon(Icons.Default.Add, "加一格", tint = MaterialTheme.colorScheme.onSecondaryContainer)
-        else androidx.compose.material3.Text(if (text.isBlank()) com.kingzcheung.xime.ui.i18n.tr("空") else text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            color = if (text.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSecondaryContainer)
+        else {
+            val shown = KeySymbolConfigCodec.displayLabel(text)
+            androidx.compose.material3.Text(
+                if (shown.isBlank()) com.kingzcheung.xime.ui.i18n.tr("空") else shown,
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = if (shown.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
     }
 }
 

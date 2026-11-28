@@ -175,8 +175,11 @@ object UnifiedSymbolCatalog {
         )
     }
 
-    fun allTabs(customTabs: List<CustomSymbolTab>): List<UnifiedSymbolTab> =
-        builtInTabs + customTabs.map { custom ->
+    fun allTabs(
+        customTabs: List<CustomSymbolTab>,
+        tabOrder: List<String> = emptyList(),
+    ): List<UnifiedSymbolTab> {
+        val combined = builtInTabs + customTabs.map { custom ->
             UnifiedSymbolTab(
                 id = custom.id,
                 title = custom.title,
@@ -187,6 +190,31 @@ object UnifiedSymbolCatalog {
                 perLine = custom.perLine,
             )
         }
+        if (tabOrder.isEmpty()) return combined
+        val byId = combined.associateBy { it.id }
+        val ordered = mutableListOf<UnifiedSymbolTab>()
+        val seen = HashSet<String>(combined.size)
+        for (id in tabOrder) {
+            val tab = byId[id]
+            if (tab != null && seen.add(id)) ordered += tab
+        }
+        for (tab in combined) {
+            if (seen.add(tab.id)) ordered += tab
+        }
+        return ordered
+    }
+
+    /** 后台预热符号目录、Emoji 字体检测与最近记录缓存，避免首次打开符号面板主线程卡顿。 */
+    fun prewarm(context: android.content.Context) {
+        builtInTabs
+        KaomojiData.categories
+        EmojiData.drawableCategories
+        CustomSymbolTabs.load(context)
+        CustomSymbolTabs.loadTabOrder(context)
+        RecentUsageStore.get(context, RecentUsageStore.KEY_RECENT_EMOJIS)
+        RecentUsageStore.get(context, RecentUsageStore.KEY_RECENT_KAOMOJI)
+        RecentUsageStore.get(context, RecentUsageStore.KEY_RECENT_SYMBOLS)
+    }
 
     fun exportTabCode(tab: UnifiedSymbolTab): String? {
         val sections = when (tab.kind) {

@@ -120,7 +120,7 @@ internal fun letterSwipeCornerLabels(key: String): Pair<String?, String?> {
     if (key.length != 1 || actions.onLetterSwipeAction == null || letterSwipeAvailable(LocalFourteenKeyLayout.current,
             LocalCustomLayout.current?.mergedGroups?.isNotEmpty() == true)) return null to null
     val bindings = if (actions.englishLetters) preferences.englishLetterSwipes else preferences.chineseLetterSwipes
-    return com.kingzcheung.xime.settings.LetterSwipeBindings.cornerLabels(bindings, key, preferences.reverseSymbolSwipe)
+    return com.kingzcheung.xime.settings.LetterSwipeBindings.cornerLabels(bindings, key, preferences.effectiveSymbolSwipeReversed)
 }
 
 /**

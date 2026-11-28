@@ -139,4 +139,45 @@ internal object CustomKeySymbols {
             extraKeys = charKeys.keys.filter { it !in numberRowDefaultKeys && it !in bottomPunctuationKeys },
         )
     }
+
+    /** 导出 14 键 / 自定义合并键布局的整套代码方案（沿用 26 键同一语法）。 */
+    fun exportBoardCode(
+        title: String,
+        rows: List<List<String>>,
+        values: Map<String, String>,
+        extras: Map<String, List<String>>,
+    ): String {
+        val groups = rows.mapIndexed { idx, row -> "第${idx + 1}排" to row }
+        return KeySymbolConfigCodec.formatSchemeCode(
+            title = title,
+            keyOrderGroups = groups,
+            itemsForKey = { key ->
+                KeySymbolConfigCodec.fromSlots(
+                    up = values["up.$key"].orEmpty(),
+                    down = values["down.$key"].orEmpty(),
+                    extras = extras[key].orEmpty(),
+                )
+            },
+        )
+    }
+
+    /** 将代码方案应用到 14 键 / 自定义合并键布局。 */
+    fun applyBoardSchemeEntries(
+        entries: Map<String, List<String>>,
+        validKeys: Collection<String>,
+        baseValues: Map<String, String>,
+    ): Pair<Map<String, String>, Map<String, List<String>>> {
+        val valid = validKeys.map { KeySymbolConfigCodec.normalizeKey(it) }.toSet()
+        val nextValues = baseValues.toMutableMap()
+        val nextExtras = LinkedHashMap<String, List<String>>()
+        for ((rawKey, items) in entries) {
+            val key = KeySymbolConfigCodec.normalizeKey(rawKey)
+            if (key !in valid) continue
+            nextValues["up.$key"] = items.getOrNull(0).orEmpty()
+            nextValues["down.$key"] = items.getOrNull(1).orEmpty()
+            val extra = items.drop(2).filter { it.isNotEmpty() }.distinct()
+            if (extra.isNotEmpty()) nextExtras[key] = extra
+        }
+        return nextValues to nextExtras
+    }
 }
