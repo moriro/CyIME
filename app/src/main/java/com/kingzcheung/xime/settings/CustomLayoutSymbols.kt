@@ -45,9 +45,13 @@ internal object CustomLayoutSymbols {
         val prefs = SettingsPreferences.getPrefsPublic(context)
         val prefix = prefix(layoutId)
         val stale = prefs.all.orEmpty().keys.filter { it.startsWith(prefix) }
-        if (stale.isEmpty()) return
+        if (stale.isEmpty()) {
+            CustomKeySymbols.clearCustomLayout(context, layoutId)
+            return
+        }
         val edit = prefs.edit()
         stale.forEach { edit.remove(it) }
         edit.apply()
+        CustomKeySymbols.clearCustomLayout(context, layoutId)
     }
 }

@@ -73,20 +73,27 @@ internal fun NumberKeyRow(
     modifier: Modifier = Modifier,
     /** 长按菜单和按键气泡画在键盘上（[KeyboardLayout] 的 processSwipeState）；null 时不画。 */
     onSwipeStateChange: ((SwipeState, Rect) -> Unit)? = null,
+    isAsciiMode: Boolean = false,
 ) {
     val longPressMs = LocalKeyboardInputPreferences.current.symbolLongPressMs
     val spans = numberRowSpans(keys.size, splitAt)
     Row(modifier.fillMaxWidth().testTag("number-row")) {
         keys.forEachIndexed { index, key ->
             if (index == splitAt) SplitGapSpacer(NUMBER_ROW_SPLIT_ROW, splitGap)
-            val shift = numberRowShiftSymbol(key)
-            val commitShift: ((String) -> Unit)? = shift?.let { symbol -> { _: String -> onInput(symbol) } }
+            val customItems = com.kingzcheung.xime.settings.KeysConfigHelper.getCharKeySymbols(key, isAsciiMode)
+            val hasCustom = customItems.any { it.isNotEmpty() }
+            val upSymbol = if (hasCustom) customItems.getOrNull(0)?.takeIf { it.isNotEmpty() } else numberRowShiftSymbol(key)
+            val downSymbol = if (hasCustom) customItems.getOrNull(1)?.takeIf { it.isNotEmpty() } else numberRowShiftSymbol(key)
+            val longPressList = if (hasCustom) customItems.filter { it.isNotEmpty() }.distinct().ifEmpty { null }
+                else numberRowLongPressItems(key)
             SwipeableKeyButton(
                 text = key,
                 onClick = { onInput(key) },
-                onSwipe = commitShift,
-                onSwipeDown = commitShift,
-                longPressItems = numberRowLongPressItems(key),
+                onSwipe = upSymbol?.let { symbol -> { _: String -> onInput(symbol) } },
+                onSwipeDown = downSymbol?.let { symbol -> { _: String -> onInput(symbol) } },
+                longPressItems = longPressList,
+                longPressCenterItems = listOfNotNull(upSymbol),
+                longPressMenuFirst = hasCustom && (longPressList?.size ?: 0) > 1,
                 onLongPressSelect = onInput,
                 longPressTimeoutMillis = longPressMs,
                 onSwipeStateChange = onSwipeStateChange,

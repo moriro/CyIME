@@ -113,6 +113,8 @@ data class SwipeState(
     val keyFlick: KeyFlickPreview? = null,
     /** 文字长按菜单的默认项在第几格：气泡把这一格对准按键（[KeyboardKeyMetrics.longPressTextMenuCells]）。 */
     val longPressAnchorIndex: Int = 0,
+    /** 多行长按网格列数（0 表示单行）。 */
+    val longPressGridColumns: Int = 0,
 )
 
 private val shadowColorCache = HashMap<Color, Color>()
@@ -345,6 +347,8 @@ fun SwipeableKeyButton(
     longPressCenterItems: List<String> = emptyList(),
     /** 长按菜单原样排、不按左右半边翻转（见 [KeyGestureActions.longPressFixedOrder]）。 */
     longPressFixedOrder: Boolean = false,
+    /** 额外长按符号（长按输入与滑行角标菜单会一起展示）。 */
+    customLongPressSymbols: List<String> = emptyList(),
     longPressDrawableIds: List<Int>? = null,
     /** 拂动选字母：依次为左、上、右、下（缺的方向保留原手势），长按执行 [onFlickLongPress]。 */
     flickLetters: List<String>? = null,
@@ -474,16 +478,27 @@ fun SwipeableKeyButton(
             keyboard?.width, with(density) { KeyboardKeyMetrics.LongPressMenuMargin.toPx() })
         cells.copy(left = cells.left - keyLeft)
     }
-    // 文字长按菜单：排法、默认项、格宽和气泡（measureSwipeBubble）按同一个键、同一个键盘宽算。
+    // 文字长按菜单：排法、默认项、格宽和气泡（measureSwipeBubble）按同一个键、同一个键盘宽算；超过 5 项按多行网格排布。
     val longPressTextMenu: (List<String>, List<String>, Boolean) -> LongPressTextMenu = { items, nearFirst, fixed ->
         val key = liveBounds.current(buttonBounds, "key $text")
         val keyboard = menuKeyboard?.invoke()
         val keyLeft = if (keyboard != null) key.left - keyboard.left else 0f
-        val (ordered, anchor) = KeyboardKeyMetrics.longPressMenuOrder(items, nearFirst, fixed,
-            keyLeft + key.width / 2f, keyboard?.width)
-        val cells = KeyboardKeyMetrics.longPressTextMenuCells(keyLeft, key.width, ordered, anchor, keyboard?.width,
-            with(density) { KeyboardKeyMetrics.LongPressMenuMargin.toPx() }, density.density)
-        LongPressTextMenu(ordered, anchor, cells.cellWidth)
+        val marginPx = with(density) { KeyboardKeyMetrics.LongPressMenuMargin.toPx() }
+        val gridCols = KeyboardKeyMetrics.longPressGridColumns(items.size)
+        if (gridCols > 0) {
+            val cells = KeyboardKeyMetrics.longPressGridCells(keyLeft, key.width, items, gridCols,
+                keyboard?.width, marginPx, density.density)
+            val (ordered, anchorCol) = KeyboardKeyMetrics.longPressGridOrder(
+                items, nearFirst, keyLeft + key.width / 2f, cells.left, cells.cellWidth, gridCols)
+            val rowHeightPx = with(density) { 44.dp.toPx() }
+            LongPressTextMenu(ordered, anchorCol, cells.cellWidth, gridColumns = gridCols, rowHeight = rowHeightPx)
+        } else {
+            val (ordered, anchor) = KeyboardKeyMetrics.longPressMenuOrder(items, nearFirst, fixed,
+                keyLeft + key.width / 2f, keyboard?.width)
+            val cells = KeyboardKeyMetrics.longPressTextMenuCells(keyLeft, key.width, ordered, anchor, keyboard?.width,
+                marginPx, density.density)
+            LongPressTextMenu(ordered, anchor, cells.cellWidth)
+        }
     }
     val gestureActions = if (flick != null) KeyGestureActions(
         // 拂动：方向固定对应字母，不随角标方向反转；数字等改为长按。
@@ -557,11 +572,12 @@ fun SwipeableKeyButton(
         // 「上下滑输入符号」关着：长按也不出角标（「长按输入」、滑行时的两格角标、底排标点长按都不加）。
         if (!cornerSymbols) actions
         else if (longPressMenuFirst && !longPressItems.isNullOrEmpty()) actions
-        // 26 键滑行开着时字母键的滑动给了滑行：长按弹出上下两个角标，挪过去松手选（设置页锁在「长按输入」）。
-        else if (letterGlideOwnsDrag) actions.withGlideCornerMenu(symbolInputText, symbolInputDownText, inputPreferences.symbolLongPressMs)
-        // 底排标点固定上滑（空格两侧标点、数字键盘点键）：上滑和长按都输入角标（用户 11-09：键在底边，长按更顺手）。
+        // 26 键滑行开着时字母键的滑动给了滑行：长按弹出上下两个角标及额外符号，挪过去松手选。
+        else if (letterGlideOwnsDrag) actions.withGlideCornerMenu(symbolInputText, symbolInputDownText,
+            inputPreferences.symbolLongPressMs, customLongPressSymbols)
+        // 底排标点固定上滑（空格两侧标点、数字键盘点键）：上滑和长按都输入角标。
         else actions.withSymbolInput(if (keepSymbolSwipeOnLongPress) SymbolInputMode.LONG_PRESS else symbolInputMode,
-            symbolInputText, keepSymbolSwipeOnLongPress, inputPreferences.symbolLongPressMs)
+            symbolInputText, keepSymbolSwipeOnLongPress, inputPreferences.symbolLongPressMs, customLongPressSymbols)
     }.let {
         if (followSymbolSwipeDirection) it.withSymbolSwipeDirection(inputPreferences.reverseSymbolSwipe) else it
     }

@@ -1,6 +1,11 @@
 package com.kingzcheung.xime.ui.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -8,6 +13,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -18,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -64,10 +72,13 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     var followOverrides by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     val follows = if (merged == null) QwertySwipeSymbols.follows(english, variant, followOverrides) else emptySet()
     var rowInput by remember { mutableStateOf(false) }
+    var choosingPreset by remember { mutableStateOf(false) }
     var copying by remember { mutableStateOf(false) }
     // 正在弹框编辑的键；null 表示没有打开编辑框。
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var values by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var longPressValues by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
+    var charKeyValues by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
     var swipes by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var originalOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var originalValues by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -109,8 +120,17 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
             else if (custom != null) CustomLayoutSymbols.load(context, custom)
             else QwertySwipeSymbols.load(context, english, variant)
         followOverrides = if (merged == null) QwertySwipeSymbols.loadFollows(context, english, variant) else emptyMap()
+        longPressValues = withContext(Dispatchers.IO) {
+            if (merged == FOURTEEN) CustomKeySymbols.loadFourteenExtras(context)
+            else if (custom != null) CustomKeySymbols.loadCustomLayoutExtras(context, custom)
+            else CustomKeySymbols.loadQwertyExtras(context, english)
+        }
+        charKeyValues = withContext(Dispatchers.IO) {
+            if (merged == null) CustomKeySymbols.loadCharKeys(context, english) else emptyMap()
+        }
         val boardKeys = if (merged == FOURTEEN) FourteenKeySymbols.keys
-            else custom?.let(CustomLayoutSymbols::keys) ?: QwertySwipeSymbols.keys.map(Char::toString)
+            else custom?.let(CustomLayoutSymbols::keys)
+            ?: (QwertySwipeSymbols.keys.map(Char::toString) + CustomKeySymbols.numberRowDefaultKeys + CustomKeySymbols.bottomPunctuationKeys + charKeyValues.keys)
         if (editing !in boardKeys) editing = null
         versions = withContext(Dispatchers.IO) { QwertySwipeSymbols.versions(context, english) }
         originalValues = values
@@ -122,19 +142,32 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     }
     // 改完一个键（或载入一个版本）立刻写入，键盘上马上生效；只存和原来不同的位置，其余仍跟预设走。
     fun persist(next: Map<String, String>, nextSwipes: Map<String, String>, done: String = "",
-        nextFollows: Map<String, Boolean> = followOverrides) {
+        nextFollows: Map<String, Boolean> = followOverrides,
+        nextLongPress: Map<String, List<String>> = longPressValues,
+        nextCharKeys: Map<String, List<String>> = charKeyValues) {
         busy = true
         val snapshot = originalOverrides + next.filter { (key, value) -> originalValues[key] != value }
         val board = fourteen
         val custom = customLayout
         val en = english
         val kind = variant
+        val longChanged = nextLongPress != longPressValues
+        val charChanged = nextCharKeys != charKeyValues
         values = next; swipes = nextSwipes; followOverrides = nextFollows
+        longPressValues = nextLongPress; charKeyValues = nextCharKeys
         scope.launch {
             runCatching { withContext(Dispatchers.IO) {
-                if (board) FourteenKeySymbols.save(context, snapshot)
-                else if (custom != null) CustomLayoutSymbols.save(context, custom, snapshot)
-                else QwertySwipeSymbols.save(context, en, snapshot, nextSwipes, kind, nextFollows)
+                if (board) {
+                    if (longChanged) CustomKeySymbols.saveFourteenExtras(context, nextLongPress, reload = false)
+                    FourteenKeySymbols.save(context, snapshot)
+                } else if (custom != null) {
+                    if (longChanged) CustomKeySymbols.saveCustomLayoutExtras(context, custom, nextLongPress, reload = false)
+                    CustomLayoutSymbols.save(context, custom, snapshot)
+                } else {
+                    if (longChanged) CustomKeySymbols.saveQwertyExtras(context, en, nextLongPress, reload = false)
+                    if (charChanged) CustomKeySymbols.saveCharKeys(context, en, nextCharKeys, reload = false)
+                    QwertySwipeSymbols.save(context, en, snapshot, nextSwipes, kind, nextFollows)
+                }
             } }
                 .onSuccess { originalOverrides = snapshot; originalValues = next; message = done }
                 .onFailure { message = "保存失败：${it.message}" }
@@ -155,9 +188,17 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
         }
         scope.launch {
             runCatching { withContext(Dispatchers.IO) {
-                if (board) FourteenKeySymbols.save(context, preset)
-                else if (custom != null) CustomLayoutSymbols.save(context, custom, preset)
-                else QwertySwipeSymbols.save(context, en, preset, emptyMap(), kind, emptyMap())
+                if (board) {
+                    CustomKeySymbols.saveFourteenExtras(context, emptyMap(), reload = false)
+                    FourteenKeySymbols.save(context, preset)
+                } else if (custom != null) {
+                    CustomKeySymbols.saveCustomLayoutExtras(context, custom, emptyMap(), reload = false)
+                    CustomLayoutSymbols.save(context, custom, preset)
+                } else {
+                    CustomKeySymbols.saveQwertyExtras(context, en, emptyMap(), reload = false)
+                    CustomKeySymbols.saveCharKeys(context, en, emptyMap(), reload = false)
+                    QwertySwipeSymbols.save(context, en, preset, emptyMap(), kind, emptyMap())
+                }
             } }
                 .onSuccess { message = "已恢复默认"; reload++ }
                 .onFailure { message = "保存失败：${it.message}" }
@@ -262,14 +303,27 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
             inputSettings.evenMergedKeys).toDouble()
         val rowSlots = boardRows.maxOf { row -> row.sumOf(::width) }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            // 开着数字行时把数字行也画出来（只看不改，键和顺序在「数字行」页改），对照着排第一排。
-            if (merged == null && variant.numberRow) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                inputSettings.numberRowKeys().forEach { key ->
-                    Surface(Modifier.weight(1f).height(32.dp), shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(key, style = MaterialTheme.typography.labelMedium, maxLines = 1,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // 数字行按键支持点击编辑滑动与长按配置。
+            if (merged == null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                CustomKeySymbols.numberRowDefaultKeys.forEach { key ->
+                    val configured = charKeyValues[key].orEmpty()
+                    Surface(Modifier.weight(1f).height(44.dp).testTag("symbol-editor-key:$key")
+                        .clickable(enabled = loaded && !busy) { editing = key; message = "" },
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (editing == key) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (variant.numberRow) 1f else 0.55f)) {
+                        Box(Modifier.fillMaxSize()) {
+                            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceEvenly) {
+                                Text(configured.getOrNull(0)?.let(KeySymbolConfigCodec::displayLabel).orEmpty(),
+                                    style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(key, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            }
+                            if (configured.size > 1) {
+                                Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(4.dp)
+                                    .background(MaterialTheme.colorScheme.primary, CircleShape))
+                            }
                         }
                     }
                 }
@@ -282,32 +336,71 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
                         // 设了上下滑动作的方向，预览和键盘一样写动作名（强调色）。
                         val (boundUp, boundDown) = if (merged == null) LetterSwipeBindings.cornerLabels(swipes, key, reverseSwipe)
                             else null to null
+                        val hasExtraLongPress = longPressValues[key].orEmpty().isNotEmpty()
                         Surface(modifier = Modifier.weight(width(key).toFloat()).height(64.dp).testTag("symbol-editor-key:$key")
                             .clickable(enabled = loaded && !busy) { editing = key; message = "" },
                             shape = RoundedCornerShape(8.dp),
                             color = if (editing == key) MaterialTheme.colorScheme.secondaryContainer
                                 else MaterialTheme.colorScheme.surfaceVariant) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.SpaceEvenly) {
-                                Text(boundUp ?: values["up.$key"].orEmpty(), style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                                    modifier = Modifier.alpha(if (variant.showsUp) 1f else 0.38f),
-                                    textDecoration = TextDecoration.Underline.takeIf { boundUp == null && "up.$key" in follows },
-                                    color = if (boundUp != null) MaterialTheme.colorScheme.primary else Color.Unspecified)
-                                Text(key.uppercase(), style = MaterialTheme.typography.titleMedium)
-                                Text(boundDown ?: values["down.$key"].orEmpty(), style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                                    modifier = Modifier.alpha(if (variant.showsDown) 1f else 0.38f),
-                                    textDecoration = TextDecoration.Underline.takeIf { boundDown == null && "down.$key" in follows },
-                                    color = if (boundDown != null) MaterialTheme.colorScheme.primary else Color.Unspecified)
+                            Box(Modifier.fillMaxSize()) {
+                                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.SpaceEvenly) {
+                                    Text(boundUp ?: values["up.$key"]?.let(KeySymbolConfigCodec::displayLabel).orEmpty(),
+                                        style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                        modifier = Modifier.alpha(if (variant.showsUp) 1f else 0.38f),
+                                        textDecoration = TextDecoration.Underline.takeIf { boundUp == null && "up.$key" in follows },
+                                        color = if (boundUp != null) MaterialTheme.colorScheme.primary else Color.Unspecified)
+                                    Text(key.uppercase(), style = MaterialTheme.typography.titleMedium)
+                                    Text(boundDown ?: values["down.$key"]?.let(KeySymbolConfigCodec::displayLabel).orEmpty(),
+                                        style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                        modifier = Modifier.alpha(if (variant.showsDown) 1f else 0.38f),
+                                        textDecoration = TextDecoration.Underline.takeIf { boundDown == null && "down.$key" in follows },
+                                        color = if (boundDown != null) MaterialTheme.colorScheme.primary else Color.Unspecified)
+                                }
+                                if (hasExtraLongPress) {
+                                    Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(5.dp)
+                                        .background(MaterialTheme.colorScheme.primary, CircleShape))
+                                }
                             }
                         }
                     }
                     if (units < rowSlots - 1e-3) Spacer(Modifier.weight(((rowSlots - units) / 2).toFloat()))
                 }
             }
+            // 逗号、句号行也支持点击编辑滑动与长按配置。
+            if (merged == null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CustomKeySymbols.bottomPunctuationKeys.forEach { key ->
+                    val configured = charKeyValues[key].orEmpty()
+                    val shownKey = if (english) key else if (key == ",") "，" else "。"
+                    Surface(Modifier.weight(1f).height(46.dp).testTag("symbol-editor-key:$key")
+                        .clickable(enabled = loaded && !busy) { editing = key; message = "" },
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (editing == key) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant) {
+                        Box(Modifier.fillMaxSize()) {
+                            Row(Modifier.fillMaxSize().padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(shownKey, style = MaterialTheme.typography.titleMedium)
+                                Text(configured.take(5).joinToString(" ") { KeySymbolConfigCodec.displayLabel(it) }
+                                    .ifEmpty { "默认" },
+                                    style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (configured.isNotEmpty()) {
+                                Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(5.dp)
+                                    .background(MaterialTheme.colorScheme.primary, CircleShape))
+                            }
+                        }
+                    }
+                }
+            }
         }
-        if (merged == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (merged == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
             OutlinedButton(onClick = { rowInput = true; message = "" }, enabled = loaded && !busy,
-                modifier = Modifier.testTag("symbol-row-input")) { Text("整排输入") }
+                modifier = Modifier.testTag("symbol-row-input")) { Text("代码编辑") }
+            OutlinedButton(onClick = { choosingPreset = true; message = "" }, enabled = loaded && !busy,
+                modifier = Modifier.testTag("symbol-presets")) { Text("预设方案") }
             OutlinedButton(onClick = { copying = true; message = "" }, enabled = loaded && !busy,
                 modifier = Modifier.testTag("symbol-copy")) { Text("从另一套复制") }
         }
@@ -317,30 +410,65 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     }
     }
     editing?.takeIf { side == null && loaded }?.let { key ->
-        KeySymbolDialog(key, values["up.$key"].orEmpty(), values["down.$key"].orEmpty(),
-            topGesture, bottomGesture, swipes.takeIf { merged == null },
-            // 长按输入时上方符号靠长按，滑动动作占的是空着的那个方向，不挡符号。
-            upperSlot = LetterSwipeBindings.upperDirection(reverseSwipe)
-                .takeUnless { inputSettings.symbolInputMode == SymbolInputMode.LONG_PRESS },
-            lowerSlot = LetterSwipeBindings.lowerDirection(reverseSwipe),
-            upShown = variant.showsUp, downShown = variant.showsDown,
-            followUp = ("up.$key" in follows).takeIf { merged == null && !english },
-            followDown = ("down.$key" in follows).takeIf { merged == null && !english },
-            onDismiss = { editing = null },
-            onDone = { up, down, nextSwipes, followUp, followDown ->
-                editing = null
-                val next = values + ("up.$key" to up) + ("down.$key" to down)
-                var nextFollows = followOverrides
-                if (followUp != null && followUp != ("up.$key" in follows)) nextFollows = nextFollows + ("up.$key" to followUp)
-                if (followDown != null && followDown != ("down.$key" in follows)) nextFollows = nextFollows + ("down.$key" to followDown)
-                if (next != values || (nextSwipes != null && nextSwipes != swipes) || nextFollows != followOverrides)
-                    persist(next, nextSwipes ?: swipes, "", nextFollows)
-            })
+        val isLetterBoardKey = if (merged == null) key in QwertySwipeSymbols.keys.map(Char::toString) else true
+        if (isLetterBoardKey) {
+            KeySymbolDialog(key, values["up.$key"].orEmpty(), values["down.$key"].orEmpty(),
+                longPressValues[key].orEmpty(),
+                topGesture, bottomGesture, swipes.takeIf { merged == null },
+                upperSlot = LetterSwipeBindings.upperDirection(reverseSwipe)
+                    .takeUnless { inputSettings.symbolInputMode == SymbolInputMode.LONG_PRESS },
+                lowerSlot = LetterSwipeBindings.lowerDirection(reverseSwipe),
+                upShown = variant.showsUp, downShown = variant.showsDown,
+                followUp = ("up.$key" in follows).takeIf { merged == null && !english },
+                followDown = ("down.$key" in follows).takeIf { merged == null && !english },
+                onDismiss = { editing = null },
+                onDone = { up, down, nextExtras, nextSwipes, followUp, followDown ->
+                    editing = null
+                    val next = values + ("up.$key" to up) + ("down.$key" to down)
+                    var nextFollows = followOverrides
+                    if (followUp != null && followUp != ("up.$key" in follows)) nextFollows = nextFollows + ("up.$key" to followUp)
+                    if (followDown != null && followDown != ("down.$key" in follows)) nextFollows = nextFollows + ("down.$key" to followDown)
+                    val nextLong = if (nextExtras.isEmpty()) longPressValues - key else longPressValues + (key to nextExtras)
+                    if (next != values || nextLong != longPressValues || (nextSwipes != null && nextSwipes != swipes) || nextFollows != followOverrides)
+                        persist(next, nextSwipes ?: swipes, "", nextFollows, nextLong, charKeyValues)
+                })
+        } else {
+            CharKeyConfigDialog(
+                key = key,
+                currentItems = charKeyValues[key].orEmpty(),
+                onDismiss = { editing = null },
+                onDone = { items ->
+                    editing = null
+                    val nextChars = if (items.none { it.isNotEmpty() }) charKeyValues - key else charKeyValues + (key to items)
+                    if (nextChars != charKeyValues) persist(values, swipes, "", followOverrides, longPressValues, nextChars)
+                },
+            )
+        }
     }
-    if (rowInput) SymbolRowsDialog(values, variant, onDismiss = { rowInput = false }) { next ->
-        rowInput = false
-        if (next != values) persist(next, swipes, "已整排修改")
-    }
+    if (rowInput) KeySymbolCodeDialog(
+        title = tabName,
+        initialCode = CustomKeySymbols.exportQwertyCode(tabName, values, longPressValues, charKeyValues),
+        onDismiss = { rowInput = false },
+        onApply = { parsedEntries ->
+            rowInput = false
+            val applied = CustomKeySymbols.applySchemeEntries(parsedEntries, values)
+            persist(applied.qwertyValues, swipes, "已应用代码配置", followOverrides, applied.letterExtras, applied.charKeys)
+        },
+    )
+    if (choosingPreset) KeySymbolPresetDialog(
+        onDismiss = { choosingPreset = false },
+        onSelect = { preset ->
+            choosingPreset = false
+            if (preset.code == null) {
+                resetLetters()
+            } else {
+                val parsed = KeySymbolConfigCodec.parseSchemeCode(preset.code)
+                val emptyBase = QwertySwipeSymbols.slotIds.associateWith { "" }
+                val applied = CustomKeySymbols.applySchemeEntries(parsed.entries, emptyBase)
+                persist(applied.qwertyValues, swipes, "已应用「${preset.name}」", followOverrides, applied.letterExtras, applied.charKeys)
+            }
+        },
+    )
     if (copying) {
         // 先选一套，再点「覆盖」才执行（用户 11-16：点了之后会怎么样不清楚）。
         var source by remember { mutableStateOf<CornerVariant?>(null) }
@@ -424,29 +552,31 @@ private val FOURTEEN = InputLayout.MERGED14.id
  * [swipes] 为 null 时（14 键、自建布局）不显示滑动动作。
  */
 @Composable
-private fun KeySymbolDialog(key: String, up: String, down: String, topGesture: String, bottomGesture: String,
+private fun KeySymbolDialog(key: String, up: String, down: String, longPress: List<String>,
+    topGesture: String, bottomGesture: String,
     swipes: Map<String, String>?, upperSlot: String?, lowerSlot: String,
     upShown: Boolean = true, downShown: Boolean = true, followUp: Boolean? = null, followDown: Boolean? = null,
-    onDismiss: () -> Unit, onDone: (String, String, Map<String, String>?, Boolean?, Boolean?) -> Unit) {
+    onDismiss: () -> Unit, onDone: (String, String, List<String>, Map<String, String>?, Boolean?, Boolean?) -> Unit) {
     var upText by rememberSaveable(key) { mutableStateOf(up) }
     var downText by rememberSaveable(key) { mutableStateOf(down) }
-    // 跟随全角半角：null 表示这一页不分全角半角（英文、14 键、自建布局），不显示开关。
+    val initialLongText = remember(key, longPress) { KeySymbolConfigCodec.formatValue(longPress) }
+    var longText by rememberSaveable(key) { mutableStateOf(initialLongText) }
+    val parsedLong = remember(longText) { KeySymbolConfigCodec.parseValue(longText).filter { it.isNotEmpty() }.distinct() }
     var upFollows by rememberSaveable(key) { mutableStateOf(followUp == true) }
     var downFollows by rememberSaveable(key) { mutableStateOf(followDown == true) }
     var swipeDraft by remember(key) { mutableStateOf(swipes) }
-    // 这个方向设了滑动动作时，对应的符号暂时用不上：写在框下，免得以为改了符号没反应。
     fun shadowedBy(slot: String?): String? = slot?.let { swipeDraft?.get("${key.lowercase()}.$it") }
         ?.let { "现在是「${LetterSwipeBindings.label(it)}」，清掉下面的滑动动作才输入符号" }
     val upNote = shadowedBy(upperSlot)
     val downNote = shadowedBy(lowerSlot)
-    fun finish() = onDone(upText, downText, swipeDraft, upFollows.takeIf { followUp != null }, downFollows.takeIf { followDown != null })
-    val changed = upText != up || downText != down || swipeDraft != swipes ||
+    fun finish() = onDone(upText, downText, parsedLong, swipeDraft, upFollows.takeIf { followUp != null }, downFollows.takeIf { followDown != null })
+    val changed = upText != up || downText != down || parsedLong != longPress || swipeDraft != swipes ||
         (followUp != null && upFollows != (followUp == true)) || (followDown != null && downFollows != (followDown == true))
     var leaving by remember(key) { mutableStateOf(false) }
     AlertDialog(onDismissRequest = { if (changed) leaving = true else onDismiss() }, modifier = Modifier.testTag("symbol-editor-dialog"),
         title = { Text(key.uppercase()) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = upText, onValueChange = { upText = it }, singleLine = true,
                     label = { Text("上方（$topGesture）" + if (upShown) "" else "，键盘上不显示") }, placeholder = { Text("留空不放符号") },
                     supportingText = upNote?.let { { Text(it) } },
@@ -457,6 +587,26 @@ private fun KeySymbolDialog(key: String, up: String, down: String, topGesture: S
                     supportingText = downNote?.let { { Text(it) } },
                     modifier = Modifier.fillMaxWidth().testTag("symbol-editor-down"))
                 if (followDown != null) FollowWidthRow(downText, downFollows, "symbol-editor-down-follow") { downFollows = it }
+                OutlinedTextField(value = longText, onValueChange = { longText = it }, singleLine = true,
+                    label = { Text("长按更多符号") },
+                    placeholder = { Text("单字连写或 ; 分隔，支持 \\s \\w \\t \\uXXXX") },
+                    supportingText = {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("默认单字拆分，含 ; 时按 ; 分隔，\\ 转义", style = MaterialTheme.typography.bodySmall)
+                            if (parsedLong.isNotEmpty()) {
+                                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    parsedLong.forEach { sym ->
+                                        Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                                            Text(KeySymbolConfigCodec.displayLabel(sym),
+                                                Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("symbol-editor-long-press"))
                 swipeDraft?.let { current ->
                     LetterSwipeEditor(key, current) { slot, binding ->
                         swipeDraft = if (binding.isEmpty()) current - slot else current + (slot to binding)
@@ -468,6 +618,143 @@ private fun KeySymbolDialog(key: String, up: String, down: String, topGesture: S
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
     if (leaving) UnsavedChangesDialog(onSave = { leaving = false; finish() }, onDiscard = { leaving = false; onDismiss() },
         onKeepEditing = { leaving = false })
+}
+
+@Composable
+private fun CharKeyConfigDialog(
+    key: String,
+    currentItems: List<String>,
+    onDismiss: () -> Unit,
+    onDone: (List<String>) -> Unit,
+) {
+    val initialText = remember(key, currentItems) { KeySymbolConfigCodec.formatValue(currentItems) }
+    var text by rememberSaveable(key) { mutableStateOf(initialText) }
+    val parsed = remember(text) { KeySymbolConfigCodec.parseValue(text) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("char-key-editor-dialog"),
+        title = { Text("按键「$key」符号配置") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    singleLine = true,
+                    label = { Text("滑动与长按配置") },
+                    placeholder = { Text("如 ¹½⅓¼⅛ 或 。;……;？;！") },
+                    supportingText = {
+                        Text("前两项对应上滑与下滑，全部项长按弹出；单字直接连写，多字用 ; 分隔，\\ 转义，留空恢复默认")
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("char-key-editor-input"),
+                )
+                if (parsed.any { it.isNotEmpty() }) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        parsed.forEachIndexed { idx, sym ->
+                            if (sym.isEmpty()) return@forEachIndexed
+                            val prefix = when (idx) {
+                                0 -> "上 "
+                                1 -> "下 "
+                                else -> ""
+                            }
+                            Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                                Text(prefix + KeySymbolConfigCodec.displayLabel(sym),
+                                    Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onDone(parsed) }) { Text("完成") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+@Composable
+private fun KeySymbolCodeDialog(
+    title: String,
+    initialCode: String,
+    onDismiss: () -> Unit,
+    onApply: (Map<String, List<String>>) -> Unit,
+) {
+    val context = LocalContext.current
+    var code by rememberSaveable(title) { mutableStateOf(initialCode) }
+    val parsed = remember(code) { KeySymbolConfigCodec.parseSchemeCode(code) }
+    var copiedHint by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (code != initialCode) leaving = true else onDismiss() },
+        modifier = Modifier.testTag("symbol-rows-dialog"),
+        title = { Text("代码编辑") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("每行 key = value，# 为注释。默认单字拆分，含 ; 按 ; 分隔，支持 \\\\ \\; \\s \\w \\t \\uXXXX。",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it; copiedHint = false },
+                    textStyle = TextStyle(fontFamily = FontFamily.Monospace),
+                    minLines = 10,
+                    maxLines = 16,
+                    modifier = Modifier.fillMaxWidth().testTag("symbol-code-input"),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("CyIME Key Symbols", code))
+                        copiedHint = true
+                    }) { Text(if (copiedHint) "已复制" else "复制代码") }
+                    Text(
+                        if (parsed.errors.isEmpty()) "已识别 ${parsed.entries.size} 个按键"
+                        else parsed.errors.first(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (parsed.errors.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = parsed.errors.isEmpty(), onClick = { onApply(parsed.entries) }) { Text("应用") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+    if (leaving) UnsavedChangesDialog(
+        onSave = { leaving = false; if (parsed.errors.isEmpty()) onApply(parsed.entries) },
+        onDiscard = { leaving = false; onDismiss() },
+        onKeepEditing = { leaving = false },
+    )
+}
+
+@Composable
+private fun KeySymbolPresetDialog(
+    onDismiss: () -> Unit,
+    onSelect: (KeySymbolPresets.Preset) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("symbol-presets-dialog"),
+        title = { Text("预设方案") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                KeySymbolPresets.all.forEach { preset ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth().testTag("symbol-preset:${preset.id}")
+                            .clickable { onSelect(preset) },
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(preset.name, style = MaterialTheme.typography.titleSmall)
+                            Text(preset.description, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+    )
 }
 
 /**
@@ -511,79 +798,6 @@ private fun FollowWidthRow(symbol: String, checked: Boolean, tag: String, onChan
         if (paired) "全角时出 ${QwertySwipeSymbols.width(symbol, true)}，半角时出 ${QwertySwipeSymbols.width(symbol, false)}"
         else "这个符号只有一种写法，全角半角都出它",
         checked && paired, tag, enabled = paired, onChange = onChange)
-}
-
-/**
- * 「整排输入」：三排键的上方、下方各一行字，一次改完一整排（格式见 [SymbolRowText]：一个字符一格，空格是空位）。
- * 显示的那一边排在前面。每行下面照键盘排出这一行读成什么，多写、少写一眼看得出。
- */
-@Composable
-private fun SymbolRowsDialog(values: Map<String, String>, variant: CornerVariant, onDismiss: () -> Unit,
-    onDone: (Map<String, String>) -> Unit) {
-    val rows = QwertySwipeSymbols.rows.map { row -> row.map(Char::toString) }
-    val names = listOf("第一排 Q 到 P", "第二排 A 到 L", "第三排 Z 到 M")
-    fun shown(direction: String) = if (direction == "up") variant.showsUp else variant.showsDown
-    val directions = listOf("up" to "上方", "down" to "下方").sortedByDescending { shown(it.first) }
-    val initial = remember {
-        buildMap {
-            for ((direction, _) in directions) rows.forEachIndexed { index, row ->
-                put("$direction.$index", SymbolRowText.format(row.map { values["$direction.$it"].orEmpty() }))
-            }
-        }
-    }
-    val drafts = remember { mutableStateMapOf<String, String>().apply { putAll(initial) } }
-    var leaving by remember { mutableStateOf(false) }
-    // 只写回改过的那几排：没动的排原样留着，免得写不出来的格子（比如前面带空格的）被读回时弄坏（11-22）。
-    fun finish() = onDone(values + buildMap {
-        for ((direction, _) in directions) rows.forEachIndexed { index, row ->
-            val draft = drafts.getValue("$direction.$index")
-            if (draft == initial["$direction.$index"]) return@forEachIndexed
-            SymbolRowText.parse(draft, row.size)
-                .forEachIndexed { column, cell -> put("$direction.${row[column]}", cell) }
-        }
-    })
-    AlertDialog(onDismissRequest = { if (drafts.toMap() != initial) leaving = true else onDismiss() },
-        modifier = Modifier.testTag("symbol-rows-dialog"),
-        title = { Text("整排输入") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("一个字符一格，从左到右对应这一排的键；打空格就是空着的格子。几个字的短语用「」括起来算一格，结尾要带空格就写在」前面，比如「, 」。",
-                    style = MaterialTheme.typography.bodySmall)
-                for ((direction, directionName) in directions) rows.forEachIndexed { index, row ->
-                    val text = drafts.getValue("$direction.$index")
-                    OutlinedTextField(value = text, onValueChange = { drafts["$direction.$index"] = it },
-                        singleLine = true,
-                        label = { Text("${names[index]} $directionName" + if (shown(direction)) "" else "（键盘上不显示）") },
-                        supportingText = { SymbolRowPreview(row, text) },
-                        modifier = Modifier.fillMaxWidth().testTag("symbol-row:$direction.$index"))
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { finish() }) { Text("完成") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })
-    if (leaving) UnsavedChangesDialog(onSave = { leaving = false; finish() }, onDiscard = { leaving = false; onDismiss() },
-        onKeepEditing = { leaving = false })
-}
-
-/** 整排输入框下面：这一行读成哪个键放什么，空着的格子画个淡点；写多了说一声多出的不要。 */
-@Composable
-private fun SymbolRowPreview(row: List<String>, text: String) {
-    val cells = SymbolRowText.parse(text, row.size)
-    val extra = SymbolRowText.cellCount(text) - row.size
-    Column {
-        Row(Modifier.fillMaxWidth()) {
-            row.forEachIndexed { column, key ->
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(key.uppercase(), style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
-                    val cell = cells[column]
-                    Text(cell.ifEmpty { "·" }, style = MaterialTheme.typography.labelMedium, maxLines = 1,
-                        modifier = Modifier.alpha(if (cell.isEmpty()) 0.38f else 1f))
-                }
-            }
-        }
-        if (extra > 0) Text("多写了 $extra 格，最后 $extra 格不放", color = MaterialTheme.colorScheme.error)
-    }
 }
 
 @Composable

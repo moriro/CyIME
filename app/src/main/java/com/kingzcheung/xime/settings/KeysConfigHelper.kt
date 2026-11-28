@@ -976,6 +976,12 @@ object KeysConfigHelper {
     private var symbolOverridesK14: Map<String, String> = emptyMap()
     /** 自建双字母布局各自的角标修改，按布局 id。 */
     private var symbolOverridesCustom: Map<String, Map<String, String>> = emptyMap()
+    private var longPressSymbolsZh: Map<String, List<String>> = emptyMap()
+    private var longPressSymbolsEn: Map<String, List<String>> = emptyMap()
+    private var longPressSymbolsK14: Map<String, List<String>> = emptyMap()
+    private var longPressSymbolsCustom: Map<String, Map<String, List<String>>> = emptyMap()
+    private var charKeySymbolsZh: Map<String, List<String>> = emptyMap()
+    private var charKeySymbolsEn: Map<String, List<String>> = emptyMap()
 
     private fun loadXimeConfig(context: Context) {
         try {
@@ -1001,6 +1007,13 @@ object KeysConfigHelper {
             symbolOverridesK14 = FourteenKeySymbols.load(context)
             symbolOverridesCustom = customLayouts.filter(CustomLayoutSymbols::editable)
                 .associate { it.id to CustomLayoutSymbols.load(context, it) }
+            longPressSymbolsZh = CustomKeySymbols.loadQwertyExtras(context, false)
+            longPressSymbolsEn = CustomKeySymbols.loadQwertyExtras(context, true)
+            longPressSymbolsK14 = CustomKeySymbols.loadFourteenExtras(context)
+            longPressSymbolsCustom = customLayouts.filter(CustomLayoutSymbols::editable)
+                .associate { it.id to CustomKeySymbols.loadCustomLayoutExtras(context, it) }
+            charKeySymbolsZh = CustomKeySymbols.loadCharKeys(context, false)
+            charKeySymbolsEn = CustomKeySymbols.loadCharKeys(context, true)
             // 键盘手势（从原始 YAML 手动解析）
             val parsed = parseKeyboardFromAssets(context)
             _keyGestureConfigZhBase = parsed?.first ?: emptyMap()
@@ -1985,6 +1998,40 @@ object KeysConfigHelper {
 
     /** 获取某个按键的手势配置。 */
     fun getKeyGesture(key: String): KeyGestureConfig? = getKeyGesture(key, false)
+
+    /** 字母键或合并键的额外长按符号（第 3 项起）。 */
+    fun getCustomLongPressSymbols(key: String, isAsciiMode: Boolean): List<String> {
+        val normalized = KeySymbolConfigCodec.normalizeKey(key)
+        val profile = InputProfiles.current(_activeSchemaId, isAsciiMode)
+        val englishKeyboard = isAsciiMode || profile.language == InputLanguage.ENGLISH
+        val letters = LetterLanguage.of(profile.language)
+        val english = englishKeyboard || letters != null
+        val custom = letterLayout(_activeSchemaId, isAsciiMode)
+        return when (profile.layout.kind) {
+            LayoutKind.ALPHABETIC -> {
+                val owner = custom?.positionLetter(normalized) ?: cornerCellOwner(normalized, letters, isAsciiMode) ?: normalized
+                (if (english) longPressSymbolsEn else longPressSymbolsZh)[owner].orEmpty()
+            }
+            LayoutKind.MERGED -> {
+                if (profile.language != InputLanguage.CHINESE) return emptyList()
+                val fourteen = profile.layout == InputLayout.MERGED14
+                val keys = if (fourteen) FourteenKeySymbols.keys
+                    else _zhRows.flatten().filter { cell -> cell.isNotEmpty() && cell.all { it in 'a'..'z' } }
+                val owner = MergedKeySymbols.ownerOf(keys, normalized)
+                if (fourteen) longPressSymbolsK14[owner].orEmpty()
+                else custom?.let { longPressSymbolsCustom[it.id]?.get(owner) }.orEmpty()
+            }
+            else -> emptyList()
+        }
+    }
+
+    /** 非字母字符键（数字行 0–9、逗号、句号等）的自定义滑动与长按配置。 */
+    fun getCharKeySymbols(key: String, isAsciiMode: Boolean): List<String> {
+        val normalized = KeySymbolConfigCodec.normalizeKey(key)
+        val profile = InputProfiles.current(_activeSchemaId, isAsciiMode)
+        val english = isAsciiMode || profile.language == InputLanguage.ENGLISH || LetterLanguage.of(profile.language) != null
+        return (if (english) charKeySymbolsEn else charKeySymbolsZh)[normalized].orEmpty()
+    }
 
     /**
      * 日语 26 键等自带角标的键盘：第一排的角标是数字（xime.yaml）。开着数字行时数字已经在上面一排，

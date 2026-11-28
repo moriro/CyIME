@@ -723,10 +723,11 @@ fun KeyboardLayout(
                                     shadowEnabled = shadowEnabled,
                                     shadowElevation = shadowElevation,
                                     shadowShapeRadius = shadowShapeRadius,
-                                    onInput = { text -> (onCommitText ?: onKeyPress)(text) },
+                                    onInput = { text -> (callbacks.onCommitExactText ?: onCommitText ?: onKeyPress)(text) },
                                     onKeyPressDown = onKeyPressDown,
                                     onKeyRelease = onKeyRelease,
                                     onSwipeStateChange = { state, bounds -> processSwipeState(state, bounds) },
+                                    isAsciiMode = isAsciiMode,
                                 )
                             }
                         }
@@ -975,16 +976,18 @@ fun KeyboardLayout(
                                     val swipeDownBubbleText = if (swipeDownDisplay != DisplayMode.KEY && swipeDownHintsEnabled) swipeDownLabel else null
                                     val longPressConfig =
                                         KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.longPress
-                                    val longPressDisplay = (longPressConfig?.display ?: "key").takeIf {
-                letterLongPressMenuAllowed(key, LocalKeyboardInputPreferences.current.letterLongPressMenu ||
-                    KeysConfigHelper.longPressLetters(isAsciiMode).isNotEmpty()) } ?: "key"
-                                    val longPressLabels = if (longPressDisplay == "bubble") {
-                                        longPressConfig?.values?.map { longPressShownLabel(it.label, isShifted, KeysConfigHelper.longPressLetters(isAsciiMode)) }
-                                            ?.filter { it.isNotEmpty() }?.ifEmpty { null }
-                                    } else null
-                                    val longPressGestureMap = if (longPressDisplay == "bubble") {
-                                        longPressConfig?.values?.associateBy { longPressShownLabel(it.label, isShifted, KeysConfigHelper.longPressLetters(isAsciiMode)) }
-                                    } else null
+                                    val accentLetters = KeysConfigHelper.longPressLetters(isAsciiMode)
+                                    val customLongPress = KeysConfigHelper.getCustomLongPressSymbols(key, isAsciiMode)
+                                    val resolvedLongPress = resolveLetterLongPress(
+                                        key = key,
+                                        longPressConfig = longPressConfig,
+                                        customLongPress = customLongPress,
+                                        letterLongPressMenuEnabled = LocalKeyboardInputPreferences.current.letterLongPressMenu,
+                                        isShifted = isShifted,
+                                        accentLetters = accentLetters,
+                                    )
+                                    val longPressLabels = resolvedLongPress.labels
+                                    val longPressGestureMap = resolvedLongPress.gestureMap
 
                                     val rawCommitValue = KeysConfigHelper.getKeyCommitValue(key, isAsciiMode)
                                     val commitValue = com.kingzcheung.xime.rime.MergedLetterInput.tapValue(
@@ -1000,7 +1003,7 @@ fun KeyboardLayout(
                                             val label = swipeDownLabel
                                             { _: String ->
                                                 if (swipeDownAction == GestureAction.COMMIT) {
-                                                    (onCommitText ?: onKeyPress)(swipeDownValue?.ifEmpty { label } ?: label)
+                                                    (callbacks.onCommitExactText ?: onCommitText ?: onKeyPress)(swipeDownValue?.ifEmpty { label } ?: label)
                                                 } else {
                                                     onGestureAction?.invoke(
                                                         swipeDownAction,
@@ -1010,15 +1013,16 @@ fun KeyboardLayout(
                                             }
                                         }
                                     } else null
-                                    val onLongPressSelect: ((String) -> Unit)? = remember(key, longPressGestureMap, onGestureAction, onCommitText, onKeyPress) { { selectedLabel: String ->
+                                    val onLongPressSelect: ((String) -> Unit)? = remember(key, longPressGestureMap, customLongPress, onGestureAction, onCommitText, onKeyPress) { { selectedLabel: String ->
                                         val gesture = longPressGestureMap?.get(selectedLabel)
                                         if (gesture != null && gesture.action != GestureAction.COMMIT) {
                                             onGestureAction?.invoke(
                                                 gesture.action!!,
                                                 gesture.value.ifEmpty { selectedLabel })
+                                        } else if (gesture == null && selectedLabel in customLongPress) {
+                                            (callbacks.onCommitExactText ?: onCommitText ?: onKeyPress)(selectedLabel)
                                         } else {
-                                            // 气泡里显示的是 Shift 后的大写（È），送出的仍是原字母（è），大小写照点按一样由 Shift 决定。
-                                            commitLongPressChoice(gesture?.label ?: selectedLabel, onCommitText, onKeyPress, KeysConfigHelper.longPressLetters(isAsciiMode))
+                                            commitLongPressChoice(gesture?.label ?: selectedLabel, onCommitText, onKeyPress, accentLetters)
                                         }
                                         Unit
                                     } }
@@ -1038,7 +1042,7 @@ fun KeyboardLayout(
                                             .testTag("qwerty-key:$key"),
                                         swipeText = swipeUpText,
                                         symbolInputText = symbolInputValue(swipeUpCommitValue, swipeUpAction)
-                    .takeUnless { longPressLabels != null && KeysConfigHelper.longPressLetters(isAsciiMode).isNotEmpty() },
+                    .takeUnless { longPressLabels != null && accentLetters.isNotEmpty() },
                                         symbolInputDownText = symbolInputValue(swipeDownLabel, swipeDownAction),
                                         swipeDownText = swipeDownBubbleText,
                                         swipeUpKeyLabel = swipeUpKeyLabel,
@@ -1046,7 +1050,7 @@ fun KeyboardLayout(
                     ?: if ((swipeDownDisplay == DisplayMode.KEY || swipeDownDisplay == DisplayMode.BOTH) && swipeDownHintsEnabled) swipeDownLabel else null,
                                         onSwipe = if (swipeUpCommitValue != null && swipeUpAction != GestureAction.NONE) { {
                     if (swipeUpAction == null || swipeUpAction == GestureAction.COMMIT) {
-                        (onCommitText ?: onKeyPress)(swipeUpCommitValue)
+                        (callbacks.onCommitExactText ?: onCommitText ?: onKeyPress)(swipeUpCommitValue)
                     } else {
                         onGestureAction?.invoke(swipeUpAction, swipeUpCommitValue)
                     }
@@ -1058,8 +1062,8 @@ fun KeyboardLayout(
                                         onRelease = onRelease,
                                         onLongPressSelect = onLongPressSelect,
                                         longPressItems = longPressLabels,
-                                        longPressCenterItems = letterMenuCenterItems(key, longPressLabels, isShifted,
-                                            KeysConfigHelper.longPressLetters(isAsciiMode)),
+                                        longPressCenterItems = resolvedLongPress.centerItems,
+                                        customLongPressSymbols = customLongPress,
                                         shadowEnabled = shadowEnabled,
                                         shadowElevation = shadowElevation,
                                         shadowShapeRadius = shadowShapeRadius,
@@ -1135,7 +1139,12 @@ fun KeyboardLayout(
                     val commaLongPress = zhuyinCommaLongPressItems(zhuyin, isAsciiMode, KeysConfigHelper.getKeyGesture("'", isAsciiMode))
                     @Composable
                     fun RowScope.PunctuationKey(key: SpacePunctuationKey, tag: String, split: Boolean = false,
-                        longPress: List<String>? = null) =
+                        longPress: List<String>? = null, configKey: String = ",") {
+                        val customItems = KeysConfigHelper.getCharKeySymbols(configKey, isAsciiMode)
+                        val hasCustom = customItems.any { it.isNotEmpty() }
+                        val upSymbol = if (hasCustom) customItems.getOrNull(0).orEmpty() else key.alternate
+                        val downCustom = if (hasCustom && !split) customItems.getOrNull(1)?.takeIf { it.isNotEmpty() } else null
+                        val effectiveLongPress = if (hasCustom) customItems.filter { it.isNotEmpty() }.distinct().ifEmpty { longPress } else longPress
                         // 主副字符已按全角/半角写定并原样上屏；键面不能再转一次，否则角标与副字符的宽度相反。
                         CompositionLocalProvider(LocalKeyboardPunctuation provides null) {
                         SwipeableKeyButton(
@@ -1148,26 +1157,33 @@ fun KeyboardLayout(
                             backgroundColor = keyBackgroundColor,
                             textColor = keyTextColor,
                             modifier = Modifier.weight(bottom.punctuation).testTag(tag),
-                            swipeText = key.alternate.ifEmpty { null },
-                            symbolInputText = key.alternate.ifEmpty { null },
-                            onSwipe = if (key.alternate.isEmpty()) null else { _ -> commitPunctuation(key.alternate) },
+                            swipeText = upSymbol.ifEmpty { null },
+                            symbolInputText = upSymbol.ifEmpty { null },
+                            onSwipe = if (upSymbol.isEmpty()) null else { _ ->
+                                if (hasCustom) (callbacks.onCommitExactText ?: onCommitText ?: onKeyPress)(upSymbol)
+                                else commitPunctuation(upSymbol)
+                            },
                             // 分词占另一个方向；固定上滑副标点时，分词始终下滑。
-                            swipeDownText = if (split) SYLLABLE_SEPARATOR else null,
-                            swipeDownKeyLabel = if (split && swipeDownHintsEnabled) SYLLABLE_SEPARATOR else null,
-                            onSwipeDown = if (split) { _ -> onKeyPress(SYLLABLE_SEPARATOR) } else null,
+                            swipeDownText = if (split) SYLLABLE_SEPARATOR else downCustom,
+                            swipeDownKeyLabel = if (split && swipeDownHintsEnabled) SYLLABLE_SEPARATOR
+                                else if (downCustom != null && swipeDownHintsEnabled) downCustom else null,
+                            onSwipeDown = if (split) { _ -> onKeyPress(SYLLABLE_SEPARATOR) }
+                                else downCustom?.let { sym -> { _ -> (callbacks.onCommitExactText ?: onCommitText ?: onKeyPress)(sym) } },
                             onSwipeStateChange = { state, bounds -> processSwipeState(state, bounds) },
                             onPress = { onKeyPressDown?.invoke(key.primary) },
                             onRelease = { onKeyRelease?.invoke(key.primary) },
-                            onLongPressSelect = if (longPress == null) null else { label ->
+                            onLongPressSelect = if (effectiveLongPress == null) null else { label ->
                                 (callbacks.onCommitExactText ?: onCommitText ?: onKeyPress)(label)
                             },
-                            longPressItems = longPress,
-                            longPressMenuFirst = longPress != null,
+                            longPressItems = effectiveLongPress,
+                            longPressCenterItems = listOfNotNull(upSymbol.takeIf { it.isNotEmpty() }),
+                            longPressMenuFirst = effectiveLongPress != null && effectiveLongPress.size > 1,
                             shadowEnabled = shadowEnabled,
                             shadowElevation = shadowElevation,
                             shadowShapeRadius = shadowShapeRadius,
                         )
                         }
+                    }
                     // 第四行（控制行）
                     Row(
                         modifier = Modifier
@@ -1200,7 +1216,7 @@ fun KeyboardLayout(
                                 )
                             }
 
-                            if (leftPunctuation != null) PunctuationKey(leftPunctuation, "qwerty-punctuation-key", leftSplit, commaLongPress)
+                            if (leftPunctuation != null) PunctuationKey(leftPunctuation, "qwerty-punctuation-key", leftSplit, commaLongPress, configKey = ",")
                             else if (commaOnLeft) {
                             // 逗号 — 从配置读取 "'"
                             val k2KeyGesture = KeysConfigHelper.getKeyGesture("'", isAsciiMode)
@@ -1344,7 +1360,7 @@ fun KeyboardLayout(
                             if (isVoiceMode && !isVoiceSticky) DummyKeyButton(
                                 backgroundColor = keyBackgroundColor.copy(alpha = 0.5f),
                                 modifier = Modifier.weight(bottom.punctuation)
-                            ) else PunctuationKey(rightPunctuation, "qwerty-period-key", rightSplit)
+                            ) else PunctuationKey(rightPunctuation, "qwerty-period-key", rightSplit, configKey = ".")
                         }
 
                         // 中/英切换 + 回车（硬编码 + 配置驱动）
@@ -1741,16 +1757,18 @@ fun KeyboardRowWithConfig(
 
             // 长按选项
             val longPressConfig = KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.longPress
-            val longPressDisplay = (longPressConfig?.display ?: "key").takeIf {
-                letterLongPressMenuAllowed(key, LocalKeyboardInputPreferences.current.letterLongPressMenu ||
-                    KeysConfigHelper.longPressLetters(isAsciiMode).isNotEmpty()) } ?: "key"
-            val longPressLabels = if (longPressDisplay == "bubble") {
-                longPressConfig?.values?.map { longPressShownLabel(it.label, isShifted, KeysConfigHelper.longPressLetters(isAsciiMode)) }?.filter { it.isNotEmpty() }
-                    ?.ifEmpty { null }
-            } else null
-            val longPressGestureMap = if (longPressDisplay == "bubble") {
-                longPressConfig?.values?.associateBy { longPressShownLabel(it.label, isShifted, KeysConfigHelper.longPressLetters(isAsciiMode)) }
-            } else null
+            val accentLetters = KeysConfigHelper.longPressLetters(isAsciiMode)
+            val customLongPress = KeysConfigHelper.getCustomLongPressSymbols(key, isAsciiMode)
+            val resolvedLongPress = resolveLetterLongPress(
+                key = key,
+                longPressConfig = longPressConfig,
+                customLongPress = customLongPress,
+                letterLongPressMenuEnabled = LocalKeyboardInputPreferences.current.letterLongPressMenu,
+                isShifted = isShifted,
+                accentLetters = accentLetters,
+            )
+            val longPressLabels = resolvedLongPress.labels
+            val longPressGestureMap = resolvedLongPress.gestureMap
 
             // 键帽显示文本
             val rawCommitValue = KeysConfigHelper.getKeyCommitValue(key, isAsciiMode)
@@ -1777,15 +1795,16 @@ fun KeyboardRowWithConfig(
                     }
                 }
             } else null
-            val onLongPressSelect: ((String) -> Unit)? = remember(key, longPressGestureMap, onGestureAction, onCommitText, onKeyPress) { { selectedLabel: String ->
+            val onLongPressSelect: ((String) -> Unit)? = remember(key, longPressGestureMap, customLongPress, onGestureAction, onCommitText, onKeyPress) { { selectedLabel: String ->
                 val gesture = longPressGestureMap?.get(selectedLabel)
                 if (gesture != null && gesture.action != GestureAction.COMMIT) {
                     onGestureAction?.invoke(
                         gesture.action!!,
                         gesture.value.ifEmpty { selectedLabel })
+                } else if (gesture == null && selectedLabel in customLongPress) {
+                    (onCommitText ?: onKeyPress)(selectedLabel)
                 } else {
-                    // 气泡里显示的是 Shift 后的大写（È），送出的仍是原字母（è），大小写照点按一样由 Shift 决定。
-                    commitLongPressChoice(gesture?.label ?: selectedLabel, onCommitText, onKeyPress, KeysConfigHelper.longPressLetters(isAsciiMode))
+                    commitLongPressChoice(gesture?.label ?: selectedLabel, onCommitText, onKeyPress, accentLetters)
                 }
                 Unit
             } }
@@ -1810,7 +1829,7 @@ fun KeyboardRowWithConfig(
                 ),
                 swipeText = swipeUpText,
                 symbolInputText = symbolInputValue(swipeUpCommitValue, swipeUpAction)
-                    .takeUnless { longPressLabels != null && KeysConfigHelper.longPressLetters(isAsciiMode).isNotEmpty() },
+                    .takeUnless { longPressLabels != null && accentLetters.isNotEmpty() },
                 symbolInputDownText = symbolInputValue(swipeDownLabel, swipeDownAction),
                 swipeDownText = swipeDownBubbleText,
                 swipeUpKeyLabel = swipeUpKeyLabel,
@@ -1830,8 +1849,8 @@ fun KeyboardRowWithConfig(
                 onRelease = onRelease,
                 onLongPressSelect = onLongPressSelect,
                 longPressItems = longPressLabels,
-                longPressCenterItems = letterMenuCenterItems(key, longPressLabels, isShifted,
-                    KeysConfigHelper.longPressLetters(isAsciiMode)),
+                longPressCenterItems = resolvedLongPress.centerItems,
+                customLongPressSymbols = customLongPress,
                 fontSize = config.fontSize,
                 swipeFontSize = config.swipeFontSize,
                 shadowEnabled = config.shadowEnabled,
@@ -2085,6 +2104,7 @@ fun SwipeableKeyButtonLandscape(
     onLongPressSelect: ((String) -> Unit)? = null,
     longPressItems: List<String>? = null,
     longPressCenterItems: List<String> = emptyList(),
+    customLongPressSymbols: List<String> = emptyList(),
     fontSize: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
     swipeFontSize: androidx.compose.ui.unit.TextUnit = 10.sp,
     onSwipeStateChange: ((SwipeState, Rect) -> Unit)? = null,
@@ -2100,6 +2120,7 @@ fun SwipeableKeyButtonLandscape(
         swipeUpKeyLabel = swipeUpKeyLabel, swipeDownKeyLabel = swipeDownKeyLabel,
         onSwipe = onSwipe, onSwipeDown = onSwipeDown, onPress = onPress, onRelease = onRelease,
         onLongPressSelect = onLongPressSelect, longPressItems = longPressItems, longPressCenterItems = longPressCenterItems,
+        customLongPressSymbols = customLongPressSymbols,
         fontSize = if (fontSize == TextUnit.Unspecified) 14.sp else fontSize, swipeFontSize = swipeFontSize,
         onSwipeStateChange = onSwipeStateChange, shadowEnabled = shadowEnabled,
         shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
@@ -2147,16 +2168,18 @@ fun CompactKeyboardRowWithConfig(
                 ?: if ((swipeDownDisplay == DisplayMode.KEY || swipeDownDisplay == DisplayMode.BOTH) && swipeDownHintsEnabled) swipeDownLabel else null
 
             val longPressConfig = KeysConfigHelper.getKeyGesture(key, isAsciiMode)?.longPress
-            val longPressDisplay = (longPressConfig?.display ?: "key").takeIf {
-                letterLongPressMenuAllowed(key, LocalKeyboardInputPreferences.current.letterLongPressMenu ||
-                    KeysConfigHelper.longPressLetters(isAsciiMode).isNotEmpty()) } ?: "key"
-            val longPressLabels = if (longPressDisplay == "bubble") {
-                longPressConfig?.values?.map { longPressShownLabel(it.label, isShifted, KeysConfigHelper.longPressLetters(isAsciiMode)) }?.filter { it.isNotEmpty() }
-                    ?.ifEmpty { null }
-            } else null
-            val longPressGestureMap = if (longPressDisplay == "bubble") {
-                longPressConfig?.values?.associateBy { longPressShownLabel(it.label, isShifted, KeysConfigHelper.longPressLetters(isAsciiMode)) }
-            } else null
+            val accentLetters = KeysConfigHelper.longPressLetters(isAsciiMode)
+            val customLongPress = KeysConfigHelper.getCustomLongPressSymbols(key, isAsciiMode)
+            val resolvedLongPress = resolveLetterLongPress(
+                key = key,
+                longPressConfig = longPressConfig,
+                customLongPress = customLongPress,
+                letterLongPressMenuEnabled = LocalKeyboardInputPreferences.current.letterLongPressMenu,
+                isShifted = isShifted,
+                accentLetters = accentLetters,
+            )
+            val longPressLabels = resolvedLongPress.labels
+            val longPressGestureMap = resolvedLongPress.gestureMap
 
             val rawCommitValue = KeysConfigHelper.getKeyCommitValue(key, isAsciiMode)
             val commitValue = com.kingzcheung.xime.rime.MergedLetterInput.tapValue(
@@ -2181,15 +2204,16 @@ fun CompactKeyboardRowWithConfig(
                     }
                 }
             } else null
-            val compactOnLongPressSelect: ((String) -> Unit)? = remember(key, longPressGestureMap, onGestureAction, onCommitText, onKeyPress) { { selectedLabel: String ->
+            val compactOnLongPressSelect: ((String) -> Unit)? = remember(key, longPressGestureMap, customLongPress, onGestureAction, onCommitText, onKeyPress) { { selectedLabel: String ->
                 val gesture = longPressGestureMap?.get(selectedLabel)
                 if (gesture != null && gesture.action != GestureAction.COMMIT) {
                     onGestureAction?.invoke(
                         gesture.action!!,
                         gesture.value.ifEmpty { selectedLabel })
+                } else if (gesture == null && selectedLabel in customLongPress) {
+                    (onCommitText ?: onKeyPress)(selectedLabel)
                 } else {
-                    // 气泡里显示的是 Shift 后的大写（È），送出的仍是原字母（è），大小写照点按一样由 Shift 决定。
-                    commitLongPressChoice(gesture?.label ?: selectedLabel, onCommitText, onKeyPress, KeysConfigHelper.longPressLetters(isAsciiMode))
+                    commitLongPressChoice(gesture?.label ?: selectedLabel, onCommitText, onKeyPress, accentLetters)
                 }
                 Unit
             } }
@@ -2205,7 +2229,7 @@ fun CompactKeyboardRowWithConfig(
                     ?: if (LocalCustomLayout.current != null) key.length.toFloat() else 1f),
                 swipeText = swipeUpText,
                 symbolInputText = symbolInputValue(swipeUpCommitValue, swipeUpAction)
-                    .takeUnless { longPressLabels != null && KeysConfigHelper.longPressLetters(isAsciiMode).isNotEmpty() },
+                    .takeUnless { longPressLabels != null && accentLetters.isNotEmpty() },
                 symbolInputDownText = symbolInputValue(swipeDownLabel, swipeDownAction),
                 swipeDownText = swipeDownBubbleText,
                 swipeUpKeyLabel = swipeUpKeyLabel,
@@ -2224,8 +2248,8 @@ fun CompactKeyboardRowWithConfig(
                 onRelease = compactOnRelease,
                 onLongPressSelect = compactOnLongPressSelect,
                 longPressItems = longPressLabels,
-                longPressCenterItems = letterMenuCenterItems(key, longPressLabels, isShifted,
-                    KeysConfigHelper.longPressLetters(isAsciiMode)),
+                longPressCenterItems = resolvedLongPress.centerItems,
+                customLongPressSymbols = customLongPress,
                 fontSize = config.fontSize,
                 swipeFontSize = config.swipeFontSize,
                 shadowEnabled = config.shadowEnabled,
@@ -2319,6 +2343,35 @@ internal fun letterMenuCenterItems(key: String, labels: List<String>?, isShifted
 internal fun letterLongPressMenuAllowed(key: String, enabled: Boolean): Boolean =
     // 字母键是 1～2 个字母（26 键 q、14 键 qw）；earth 之类的功能键名不算。
     enabled || key.length !in 1..2 || !key.all { it in 'a'..'z' || it in 'A'..'Z' }
+
+internal data class ResolvedLetterLongPress(
+    val labels: List<String>?,
+    val gestureMap: Map<String, com.kingzcheung.xime.settings.GestureDef>?,
+    val centerItems: List<String>,
+)
+
+internal fun resolveLetterLongPress(
+    key: String,
+    longPressConfig: com.kingzcheung.xime.settings.LongPressConfig?,
+    customLongPress: List<String>,
+    letterLongPressMenuEnabled: Boolean,
+    isShifted: Boolean,
+    accentLetters: String,
+): ResolvedLetterLongPress {
+    val builtInAllowed = (longPressConfig?.display ?: "key") == "bubble" &&
+        letterLongPressMenuAllowed(key, letterLongPressMenuEnabled || accentLetters.isNotEmpty())
+    val builtInLabels = if (builtInAllowed) {
+        longPressConfig?.values?.map { longPressShownLabel(it.label, isShifted, accentLetters) }
+            ?.filter { it.isNotEmpty() }.orEmpty()
+    } else emptyList()
+    val gestureMap = if (builtInAllowed) {
+        longPressConfig?.values?.associateBy { longPressShownLabel(it.label, isShifted, accentLetters) }
+    } else null
+    val merged = (builtInLabels + customLongPress.filter { it.isNotEmpty() }).distinct().ifEmpty { null }
+    val center = letterMenuCenterItems(key, merged, isShifted, accentLetters)
+        .ifEmpty { customLongPress.firstOrNull()?.takeIf { merged != null && builtInLabels.isEmpty() }?.let(::listOf).orEmpty() }
+    return ResolvedLetterLongPress(merged, gestureMap, center)
+}
 
 /** 注音第四行末尾删除键的宽度（按一个注音键算）。 */
 internal const val ZHUYIN_DELETE_KEY_WEIGHT = 1.5f

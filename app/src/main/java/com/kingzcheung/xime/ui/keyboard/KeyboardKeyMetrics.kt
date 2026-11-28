@@ -76,6 +76,80 @@ internal object KeyboardKeyMetrics {
         return (anchor + kotlin.math.round(dx / cellWidth).toInt()).coerceIn(0, count - 1)
     }
 
+    /** 多行长按网格列数：5 项以内保持单行，6–12 项用 4 列，13 项以上用 5 列。 */
+    fun longPressGridColumns(count: Int): Int = when {
+        count <= 5 -> 0
+        count <= 12 -> 4
+        else -> 5
+    }
+
+    /**
+     * 多行长按菜单排布（下标 0 在最底行最左，逐行向上）：
+     * 默认项放在最底行正对按键的那一列，其余项依次填满各格。
+     */
+    fun longPressGridOrder(
+        items: List<String>,
+        nearFirst: List<String>,
+        keyCenterX: Float,
+        gridLeft: Float,
+        cellWidth: Float,
+        columns: Int,
+    ): Pair<List<String>, Int> {
+        if (items.isEmpty() || columns <= 0) return items to 0
+        val anchorItem = nearFirst.firstOrNull { it in items } ?: items.first()
+        val row0Size = minOf(columns, items.size)
+        val anchorCol = if (cellWidth > 0f) {
+            kotlin.math.floor((keyCenterX - gridLeft) / cellWidth).toInt().coerceIn(0, row0Size - 1)
+        } else 0
+        val rest = items.filterNot { it == anchorItem }
+        val ordered = ArrayList<String>(items.size)
+        var restIdx = 0
+        for (i in items.indices) {
+            if (i == anchorCol) ordered += anchorItem
+            else if (restIdx < rest.size) ordered += rest[restIdx++]
+        }
+        return ordered to anchorCol
+    }
+
+    /** 多行长按菜单 2D 选格：[dx] 向右为正，[dy] 向下为正（往上拖选上面行）。 */
+    fun longPressGridStep(
+        anchorCol: Int,
+        dx: Float,
+        dy: Float,
+        cellWidth: Float,
+        rowHeight: Float,
+        columns: Int,
+        count: Int,
+    ): Int {
+        if (count <= 1 || columns <= 0 || cellWidth <= 0f || rowHeight <= 0f) return 0
+        val rows = (count + columns - 1) / columns
+        val col = (anchorCol + kotlin.math.round(dx / cellWidth).toInt()).coerceIn(0, columns - 1)
+        val rowFromBottom = kotlin.math.round(-dy / rowHeight).toInt().coerceIn(0, rows - 1)
+        return (rowFromBottom * columns + col).coerceIn(0, count - 1)
+    }
+
+    /** 多行网格的水平位置和格宽。 */
+    fun longPressGridCells(
+        keyLeft: Float,
+        keyWidth: Float,
+        items: List<String>,
+        columns: Int,
+        keyboardWidth: Float?,
+        margin: Float,
+        dpPx: Float,
+    ): LongPressMenuCells {
+        val cols = columns.coerceAtLeast(1)
+        val center = keyLeft + keyWidth / 2f
+        val room = keyboardWidth?.let { (it - 2f * margin).coerceAtLeast(1f) }
+        var cell = maxOf(42f * dpPx, longPressTextCellWidthPx(items, dpPx))
+        if (room != null && cell * cols > room) cell = room / cols
+        val width = cell * cols
+        val wanted = center - width / 2f
+        val left = if (keyboardWidth == null) wanted
+            else wanted.coerceIn(margin, maxOf(margin, keyboardWidth - width - margin))
+        return LongPressMenuCells(left, width, cell)
+    }
+
     /**
      * 文字长按菜单从左到右怎么排、默认项在第几格。
      * [nearFirst] 是离手指从近到远的顺序（第一项是默认项）。键在键盘左半边时其余项往右排，右半边往左排：

@@ -180,7 +180,10 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
         // 文字长按菜单（[KeyGestureActions.longPressTextMenu]）：默认项第几格、每格多宽、长按到点时手指在哪。
         var menuAnchor = 0
         var menuCellWidth = 0f
+        var menuRowHeight = 0f
+        var menuGridColumns = 0
         var menuAnchorX = 0f
+        var menuAnchorY = 0f
         var lastX = down.position.x
         var lastY = down.position.y
         val longPressDelay = actions.longPressDelayMillis(viewConfiguration.longPressTimeoutMillis)
@@ -192,11 +195,14 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                 val textMenu = actions.longPressTextMenu?.takeIf { items.size > 1 && actions.longPressDrawableIds.isEmpty() }
                     ?.invoke(items, actions.longPressCenterItems, actions.longPressFixedOrder)
                 if (textMenu != null) {
-                    // 默认项正对按键、先选中；之后按手指从这一刻起横着挪了几格选（11-24 长按方案）。
+                    // 默认项正对按键、先选中；之后按手指从这一刻起挪动选格（超过 5 项支持 2D 多行网格）。
                     items = textMenu.items
                     menuAnchor = textMenu.anchor
                     menuCellWidth = textMenu.cellWidth
+                    menuRowHeight = textMenu.rowHeight
+                    menuGridColumns = textMenu.gridColumns
                     menuAnchorX = lastX
+                    menuAnchorY = lastY
                     selectedIndex = menuAnchor
                 } else {
                 menuCells = cellsFor?.invoke(items.size, actions.longPressDrawableIds.isNotEmpty())
@@ -209,7 +215,8 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                 }
                 actions.onPreview(SwipeState(isPressed = true, isLongPress = true,
                     longPressItems = items, selectedLongPressIndex = selectedIndex,
-                    longPressDrawableIds = actions.longPressDrawableIds, longPressAnchorIndex = menuAnchor))
+                    longPressDrawableIds = actions.longPressDrawableIds, longPressAnchorIndex = menuAnchor,
+                    longPressGridColumns = menuGridColumns))
             } else {
                 outcome = Outcome.LONG
                 actions.onLongPress?.invoke()
@@ -304,13 +311,18 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                 crossedSwipeThreshold = if (actions.freeDirection) outsideCentre
                     else crossedSwipeThreshold || up || downSwipe || left || right || blockedUp || blockedDown
                 if (longPressed && items.isNotEmpty()) {
-                    selectedIndex = if (menuCellWidth > 0f)
+                    selectedIndex = if (menuGridColumns > 0 && menuCellWidth > 0f && menuRowHeight > 0f) {
+                        KeyboardKeyMetrics.longPressGridStep(
+                            menuAnchor, change.position.x - menuAnchorX, change.position.y - menuAnchorY,
+                            menuCellWidth, menuRowHeight, menuGridColumns, items.size)
+                    } else if (menuCellWidth > 0f) {
                         KeyboardKeyMetrics.longPressMenuStep(menuAnchor, change.position.x - menuAnchorX, menuCellWidth, items.size)
-                    else menuCells?.let { KeyboardKeyMetrics.longPressMenuIndex(change.position.x, it, items.size) }
+                    } else menuCells?.let { KeyboardKeyMetrics.longPressMenuIndex(change.position.x, it, items.size) }
                         ?: longPressIndexByKeyWidth(dx, actions.keyWidth, items.size)
                     actions.onPreview(SwipeState(isPressed = true, isLongPress = true,
                         longPressItems = items, selectedLongPressIndex = selectedIndex,
-                        longPressDrawableIds = actions.longPressDrawableIds, longPressAnchorIndex = menuAnchor))
+                        longPressDrawableIds = actions.longPressDrawableIds, longPressAnchorIndex = menuAnchor,
+                        longPressGridColumns = menuGridColumns))
                 } else if (!longPressed) {
                     val hint = if (up) actions.upText else if (downSwipe) actions.downText else if (left) actions.leftText else if (right) actions.rightText else null
                     actions.onPreview(SwipeState(isSwiping = hint != null, swipeText = hint,
@@ -399,8 +411,14 @@ internal fun arrangeLongPressMenu(items: List<String>, center: List<String>, fin
     return slots.map { it!! }
 }
 
-/** 文字长按菜单排好的样子：从左到右的项、默认项第几格、每格多宽（像素）。 */
-internal data class LongPressTextMenu(val items: List<String>, val anchor: Int, val cellWidth: Float)
+/** 文字长按菜单排好的样子：项列表、默认项格号、每格宽（像素），多行时另带列数与行高。 */
+internal data class LongPressTextMenu(
+    val items: List<String>,
+    val anchor: Int,
+    val cellWidth: Float,
+    val gridColumns: Int = 0,
+    val rowHeight: Float = 0f,
+)
 
 /** 旧算法：整条按键宽均分，从第一项起（两项的上下角标还用它，手感不变）。 */
 internal fun longPressIndexByKeyWidth(dx: Float, keyWidth: Float, count: Int): Int {
