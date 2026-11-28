@@ -123,28 +123,45 @@ fun ToolPanel(
         onCloseClick = onClose,
         inline = inline,
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            AndroidView(
-                factory = { context ->
-                    toolPanelEditText(context, textColor, hint, singleLine, isFocused, onFocusChange, onTextChange)
-                },
-                update = { editText -> syncToolPanelEditText(editText, isFocused, initialText) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (singleLine) 36.dp else 52.dp),
-            )
-
-            if (statusText != "") Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        if (singleLine && statusText == "") {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.CenterStart,
             ) {
-                Text(
-                    text = statusText ?: if (isLoading) "生成中..." else "输入上下文后按回车生成",
-                    color = textColor.copy(alpha = 0.5f),
-                    fontSize = 11.sp,
+                AndroidView(
+                    factory = { context ->
+                        toolPanelEditText(context, textColor, hint, true, isFocused, onFocusChange, onTextChange)
+                    },
+                    update = { editText -> syncToolPanelEditText(editText, isFocused, initialText) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(36.dp),
                 )
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                AndroidView(
+                    factory = { context ->
+                        toolPanelEditText(context, textColor, hint, singleLine, isFocused, onFocusChange, onTextChange)
+                    },
+                    update = { editText -> syncToolPanelEditText(editText, isFocused, initialText) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (singleLine) 36.dp else 52.dp),
+                )
+
+                if (statusText != "") Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = statusText ?: if (isLoading) "生成中..." else "输入上下文后按回车生成",
+                        color = textColor.copy(alpha = 0.5f),
+                        fontSize = 11.sp,
+                    )
+                }
             }
         }
     }
@@ -165,10 +182,10 @@ private fun toolPanelEditText(
     setTextColor(textColor.hashCode())
     setHintTextColor((textColor.copy(alpha = 0.4f)).hashCode())
     this.hint = hint
-    textSize = 16f
+    textSize = if (singleLine) 15f else 16f
     isSingleLine = singleLine
-    gravity = Gravity.TOP or Gravity.START
-    setPadding(4, 2, 4, 2)
+    gravity = if (singleLine) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.TOP or Gravity.START
+    if (singleLine) setPadding(6, 0, 6, 0) else setPadding(4, 2, 4, 2)
 
     setImeActionLabel("生成", EditorInfo.IME_ACTION_DONE)
     imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION or

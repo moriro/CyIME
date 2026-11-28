@@ -49,13 +49,12 @@ class SymbolEditorVariantsRenderTest {
         crop.recycle(); bitmap.recycle()
     }
 
-    private fun waitForVariant(variant: CornerVariant) = rule.waitUntil(10_000) {
-        rule.onAllNodesWithText(variant.label, substring = true).fetchSemanticsNodes().isNotEmpty() &&
-            rule.onAllNodesWithTag("symbol-row-input").fetchSemanticsNodes().isNotEmpty() &&
+    private fun waitForEditorReady() = rule.waitUntil(10_000) {
+        rule.onAllNodesWithTag("symbol-row-input").fetchSemanticsNodes().isNotEmpty() &&
             runCatching { rule.onNodeWithTag("symbol-row-input").assertIsEnabled() }.isSuccess
     }
 
-    @Test fun switchesPickTheLayoutAndEditsStayInIt() {
+    @Test fun singleUnifiedSetDoesNotSplitByNumberRow() {
         val app = rule.activity
         SettingsPreferences.getPrefsPublic(app).edit().clear().commit()
         KeysConfigHelper.loadConfig(app)
@@ -64,23 +63,22 @@ class SymbolEditorVariantsRenderTest {
                 Surface(Modifier.requiredSize(400.dp, 1300.dp).testTag("settings-root")) { QwertySymbolEditor(onBack = {}) }
             }
         }
-        waitForVariant(CornerVariant.BOTH)
-        shot("symbol-editor-both")
+        waitForEditorReady()
+        shot("symbol-editor-unified")
 
-        // 打开数字行：换到另一套，第一排上方不再是数字。
+        // 不再显示“正在编辑「...」这一套”与上下角标提示开关
+        rule.onAllNodesWithTag("symbol-variant").assertCountEquals(0)
+        rule.onAllNodesWithTag("symbol-switch-up").assertCountEquals(0)
+        rule.onAllNodesWithTag("symbol-switch-down").assertCountEquals(0)
+        // 完整面板键位均可点击配置
+        rule.onNodeWithTag("symbol-editor-key:q").assertExists()
+        rule.onNodeWithTag("symbol-editor-key:space").assertExists()
+        rule.onNodeWithTag("symbol-editor-key:enter").assertExists()
+
+        // 打开数字行后仍保持同一套配置，不拆分成另一套
         rule.onNodeWithTag("symbol-switch-number-row").performScrollTo().performClick()
-        waitForVariant(CornerVariant.NR_BOTH)
+        waitForEditorReady()
         assertTrue(SettingsPreferences.isNumberRowEnabled(app))
-        assertTrue(rule.onAllNodesWithText("“", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
-        shot("symbol-editor-number-row-both")
-
-        // 关掉下方角标：又是另一套。
-        rule.onNodeWithTag("symbol-switch-down").performScrollTo().performClick()
-        waitForVariant(CornerVariant.NR_UP)
-        shot("symbol-editor-number-row-up")
-
-        // 只换了设置页看的那一套，没有往任何一套里写东西。
         for (variant in CornerVariant.entries) assertEquals(emptyMap<String, String>(), QwertySwipeSymbols.load(app, false, variant))
-        // 弹框（整排输入、单键修改）在这个测试环境里等不到空闲，不在这里点；整排文字的读写见 CornerVariantSymbolsTest。
     }
 }

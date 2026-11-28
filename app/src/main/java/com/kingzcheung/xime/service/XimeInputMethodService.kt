@@ -1988,6 +1988,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
         closeQuickSend()
         closeClipboardSearch(openBoard = false)
         keyboardViewModel.closeOverlay()
+        keyboardViewModel.returnToTextKeyboard()
         privacy.setClipboardSearch(true)
         uiState.value = uiState.value.copy(emojiSearchVisible = true, toolPanelInputFocused = true, enterKeyText = "完成")
     }

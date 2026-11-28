@@ -110,9 +110,8 @@ fun DictionarySettingsContent(
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             PrimaryTabRow(selectedTabIndex = selectedDictTab, containerColor = MaterialTheme.colorScheme.surface) {
-                listOf("我的短语", "导入词库", "删掉的候选", "查词").forEachIndexed { index, title ->
-                    // 四个标签平分一行，窄屏一格不到 90dp：文字标签自带左右各 16dp 留白，「删掉的候选」放不下
-                    // 被截成「删掉的候」（#352）。自己排内容，左右只留 4dp。
+                listOf("我的短语", "导入词库", "热字串", "删掉的候选", "查词").forEachIndexed { index, title ->
+                    // 标签平分一行，自己排内容，左右只留 4dp。
                     Tab(selected = selectedDictTab == index, onClick = { selectedDictTab = index }) {
                         Box(Modifier.height(48.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
                             Text(title, maxLines = 1, softWrap = false, style = MaterialTheme.typography.titleSmall)
@@ -122,8 +121,9 @@ fun DictionarySettingsContent(
             }
             when (selectedDictTab) {
                 1 -> CellDictionarySettingsContent(onBack = onBack, embedded = true)
-                2 -> T9SuppressionPanel()
-                3 -> DictionaryLookupPanel()
+                2 -> LuaHotstringsTabContent()
+                3 -> T9SuppressionPanel()
+                4 -> DictionaryLookupPanel()
                 else -> CustomPhraseTabContent(viewModel = customPhraseVM, uiState = customPhraseState)
             }
         }
@@ -292,6 +292,144 @@ private fun PhraseEditDialog(
                 Button(onClick = onConfirm, enabled = word.isNotBlank() && code.isNotBlank()) { Text("保存") }
             }
             Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+/**
+ * 词库 › 热字串：通过 Lua 脚本动态生成候选词（时间、日期、邮箱后缀、希腊字母、随机数等）。
+ */
+@Composable
+private fun LuaHotstringsTabContent() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var enabled by remember { mutableStateOf(com.kingzcheung.xime.settings.LuaHotstrings.isEnabled(context)) }
+    var digitInput by remember { mutableStateOf(com.kingzcheung.xime.settings.LuaHotstrings.isDigitInputEnabled(context)) }
+    var scriptText by remember { mutableStateOf(com.kingzcheung.xime.settings.LuaHotstrings.loadScript(context)) }
+    var savedScript by remember { mutableStateOf(scriptText) }
+    var testInput by remember { mutableStateOf("now") }
+    var statusMessage by remember { mutableStateOf("") }
+    val testEval = remember(scriptText, testInput, digitInput) {
+        val trimmed = testInput.trim()
+        com.kingzcheung.xime.settings.LuaHotstrings.evaluateScript(
+            script = scriptText,
+            code = trimmed,
+            primaryCandidate = trimmed,
+            before = trimmed,
+            digitInput = digitInput,
+            useCache = false,
+        )
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            SettingsSection(title = "热字串") {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("启用热字串", style = MaterialTheme.typography.titleSmall)
+                            Text("输入触发词时通过 Lua 动态生成候选（如 now、现在、sj、@、sigma、rand4）",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = enabled,
+                            modifier = Modifier.testTag("lua-hotstrings-enabled"),
+                            onCheckedChange = {
+                                enabled = it
+                                com.kingzcheung.xime.settings.LuaHotstrings.setEnabled(context, it)
+                            },
+                        )
+                    }
+                    androidx.compose.material3.HorizontalDivider()
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("数字输入开关", style = MaterialTheme.typography.titleSmall)
+                            Text("开启后，含数字触发词（如 rand4）与数字输入态也会触发热字串候选",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = digitInput,
+                            enabled = enabled,
+                            modifier = Modifier.testTag("lua-hotstrings-digit-input"),
+                            onCheckedChange = {
+                                digitInput = it
+                                com.kingzcheung.xime.settings.LuaHotstrings.setDigitInputEnabled(context, it)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            SettingsSection(title = "实时测试") {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = testInput,
+                        onValueChange = { testInput = it },
+                        singleLine = true,
+                        label = { Text("输入测试词（如 now、现在、sj、@、sigma、rand4）") },
+                        modifier = Modifier.fillMaxWidth().testTag("lua-hotstrings-test-input"),
+                    )
+                    if (testEval.error != null) {
+                        Text("脚本错误：${testEval.error}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    } else if (testEval.candidates.isEmpty()) {
+                        Text("无匹配候选", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Text(
+                            text = testEval.candidates.joinToString("  ·  ") { c ->
+                                if (c.comment.isNotEmpty()) "${c.text} (${c.comment})" else c.text
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("lua-hotstrings-test-output"),
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            SettingsSection(title = "Lua 脚本") {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = scriptText,
+                        onValueChange = { scriptText = it; statusMessage = "" },
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        ),
+                        minLines = 12,
+                        maxLines = 24,
+                        modifier = Modifier.fillMaxWidth().testTag("lua-hotstrings-script"),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = {
+                                com.kingzcheung.xime.settings.LuaHotstrings.saveScript(context, scriptText)
+                                savedScript = scriptText
+                                statusMessage = "已保存热字串脚本"
+                            },
+                            enabled = scriptText != savedScript && testEval.error == null,
+                            modifier = Modifier.testTag("lua-hotstrings-save"),
+                        ) { Text("保存脚本") }
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = {
+                                com.kingzcheung.xime.settings.LuaHotstrings.resetScript(context)
+                                scriptText = com.kingzcheung.xime.settings.LuaHotstrings.DEFAULT_SCRIPT
+                                savedScript = scriptText
+                                statusMessage = "已恢复默认脚本"
+                            },
+                            modifier = Modifier.testTag("lua-hotstrings-reset"),
+                        ) { Text("恢复默认") }
+                    }
+                    if (statusMessage.isNotEmpty()) {
+                        Text(statusMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
         }
     }
 }

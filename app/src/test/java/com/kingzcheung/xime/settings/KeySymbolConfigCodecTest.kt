@@ -132,18 +132,19 @@ class KeySymbolConfigCodecTest {
     }
 
     @Test fun parsesCyNoneAndFormatsFourWaySlots() {
+        // 四向拂动顺序同日语假名：左、上、右、下
         val raw = """a;b;\cyNone;c;d;eve"""
         val parsed = KeySymbolConfigCodec.parseValue(raw)
         assertEquals(listOf("a", "b", "", "c", "d", "eve"), parsed)
         val slots = KeySymbolConfigCodec.toSlots4(raw)
-        assertEquals("a", slots.up)
-        assertEquals("b", slots.down)
-        assertEquals("", slots.left)
-        assertEquals("c", slots.right)
+        assertEquals("a", slots.left)
+        assertEquals("b", slots.up)
+        assertEquals("", slots.right)
+        assertEquals("c", slots.down)
         assertEquals(listOf("d", "eve"), slots.extras)
 
         val formatted = KeySymbolConfigCodec.formatValue4(
-            KeySymbolConfigCodec.fromSlots4(up = "a", down = "b", left = "", right = "c", extras = listOf("d", "eve")),
+            KeySymbolConfigCodec.fromSlots4(left = "a", up = "b", right = "", down = "c", extras = listOf("d", "eve")),
         )
         assertEquals("""a;b;\cyNone;c;d;eve""", formatted)
         assertEquals(slots, KeySymbolConfigCodec.toSlots4(formatted))

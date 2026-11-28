@@ -588,8 +588,9 @@ fun SwipeableKeyButton(
             ?.let(com.kingzcheung.xime.settings.KeySymbolConfigCodec::displayLabel),
         onUp = keyOnSwipe,
         onDown = keyOnSwipeDown,
-        longPressItems = longPressItems.orEmpty(),
-        longPressCenterItems = longPressCenterItems,
+        // 十字拂动模式下按住保持方向圆盘，不再超长按切成长按气泡（同日语假名键盘）。
+        longPressItems = if (crossFlickActive) emptyList() else longPressItems.orEmpty(),
+        longPressCenterItems = if (crossFlickActive) emptyList() else longPressCenterItems,
         longPressFixedOrder = longPressFixedOrder,
         onLeft = letters?.let { { onLetterSelection?.invoke(it.first); Unit } } ?: onSwipeLeft,
         // 「字母键显示大写」只改显示：方向提示跟键帽一样大写，送出的仍是 letters 原样。
@@ -606,16 +607,16 @@ fun SwipeableKeyButton(
         freeDirection = letters != null || crossFlickActive,
         // 横滑动作（如九键 0 键左滑「上一项」）和上下滑一样在键内渐变，不再弹旧的滑动浮窗（用户 10-24）。
         inlineHorizontalPreview = true,
-        longPressDrawableIds = longPressDrawableIds.orEmpty(),
+        longPressDrawableIds = if (crossFlickActive) emptyList() else longPressDrawableIds.orEmpty(),
         keyWidth = buttonBounds.width,
         longPressMenuCells = longPressMenuCells,
         longPressTextMenu = longPressTextMenu,
-        onLongPressSelect = wrappedLongPressSelect,
+        onLongPressSelect = if (crossFlickActive) null else wrappedLongPressSelect,
         longPressTimeoutMillis = longPressTimeoutMillis,
         onLongPressFeedback = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) },
     ).let { actions ->
-        // 「上下滑输入符号」关着：长按也不出角标（「长按输入」、滑行时的两格角标、底排标点长按都不加）。
-        if (!cornerSymbols) actions
+        // 「上下滑输入符号」关着或处于十字拂动模式：长按不出角标气泡。
+        if (!cornerSymbols || crossFlickActive) actions
         else if (longPressMenuFirst && !longPressItems.isNullOrEmpty()) actions
         // 26 键滑行开着时字母键的滑动给了滑行：长按弹出上下左右与扩展符号，挪过去松手选。
         else if (letterGlideOwnsDrag) actions.withGlideCornerMenu(symbolInputText, symbolInputDownText,
@@ -629,7 +630,7 @@ fun SwipeableKeyButton(
             leftSymbol = swipeLeftText?.takeIf { it.isNotEmpty() },
             rightSymbol = swipeRightText?.takeIf { it.isNotEmpty() })
     }.let {
-        if (followSymbolSwipeDirection) it.withSymbolSwipeDirection(inputPreferences.effectiveSymbolSwipeReversed) else it
+        if (followSymbolSwipeDirection && !crossFlickActive) it.withSymbolSwipeDirection(inputPreferences.effectiveSymbolSwipeReversed) else it
     }
     val bindings = if (inputActions.englishLetters) inputPreferences.englishLetterSwipes else inputPreferences.chineseLetterSwipes
     val effectiveActions = if (bindings.isEmpty() || letterSwipeLayout ||

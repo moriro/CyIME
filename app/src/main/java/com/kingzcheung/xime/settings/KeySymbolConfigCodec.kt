@@ -123,34 +123,34 @@ internal object KeySymbolConfigCodec {
         return result
     }
 
-    /** 解析四向拂动（上、下、左、右）与长按气泡列表的拆分结果。 */
+    /** 解析四向拂动（与日语假名同序：左、上、右、下）与长按气泡列表的拆分结果。 */
     data class KeySlots4(
-        val up: String,
-        val down: String,
         val left: String,
+        val up: String,
         val right: String,
+        val down: String,
         val extras: List<String>,
     ) {
         val all: List<String>
             get() = buildList {
-                listOf(up, down, left, right).forEach { if (it.isNotEmpty() && it !in this) add(it) }
+                listOf(left, up, right, down).forEach { if (it.isNotEmpty() && it !in this) add(it) }
                 extras.forEach { if (it.isNotEmpty() && it !in this) add(it) }
             }
     }
 
     fun toSlots4(raw: String): KeySlots4 {
         val items = parseValue(raw)
-        val up = items.getOrNull(0).orEmpty()
-        val down = items.getOrNull(1).orEmpty()
-        val left = items.getOrNull(2).orEmpty()
-        val right = items.getOrNull(3).orEmpty()
+        val left = items.getOrNull(0).orEmpty()
+        val up = items.getOrNull(1).orEmpty()
+        val right = items.getOrNull(2).orEmpty()
+        val down = items.getOrNull(3).orEmpty()
         val extras = items.drop(4).filter { it.isNotEmpty() }.distinct()
-        return KeySlots4(up, down, left, right, extras)
+        return KeySlots4(left = left, up = up, right = right, down = down, extras = extras)
     }
 
-    fun fromSlots4(up: String, down: String, left: String, right: String, extras: List<String>): List<String> {
+    fun fromSlots4(left: String, up: String, right: String, down: String, extras: List<String>): List<String> {
         val cleanExtras = extras.filter { it.isNotEmpty() }
-        val result = mutableListOf(up, down, left, right)
+        val result = mutableListOf(left, up, right, down)
         result += cleanExtras
         while (result.isNotEmpty() && result.last().isEmpty()) result.removeAt(result.lastIndex)
         return result

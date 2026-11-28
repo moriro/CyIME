@@ -64,7 +64,7 @@ fun ToolbarCustomizeView(
     val allButtons = ToolbarButton.CUSTOMIZABLE.map { ToolbarButtonItem.Builtin(it) } + pluginButtons
     val itemById = allButtons.associateBy { it.id }
     val saved = QuickActionLayout.normalize(toolbarButtons.filter { it in itemById }, menuButtons.filter { it in itemById })
-    val hidden = allButtons.map { it.id }.filterNot { it == QuickActionLayout.PINNED || isShown(it) }.toSet()
+    val hidden = allButtons.map { it.id }.filterNot { it in QuickActionLayout.PINNED_IDS || isShown(it) }.toSet()
     val layout = QuickActionLayout(saved.toolbar - hidden, saved.menu - hidden)
     val dragOrder = rememberDragOrder(layout.editorOrder(allButtons.map { it.id }.filterNot { it in hidden })) { order ->
         onUpdateQuickActions?.invoke(QuickActionLayout.restoreHidden(QuickActionLayout.fromEditorOrder(order), saved, hidden))
@@ -99,7 +99,7 @@ fun ToolbarCustomizeView(
                             keyTextColor)
                     }
                     QuickActionLayout.UNUSED_DIVIDER -> Box(dragOrderItem(dragOrder, id, enabled = false)) {
-                        SectionHeader("不使用", "“设置”必须保留在工具栏或菜单中", keyTextColor)
+                        SectionHeader("不使用", "“设置”和“排列”必须保留在工具栏或菜单中", keyTextColor)
                     }
                     else -> {
                         val item = itemById[id] ?: return@items

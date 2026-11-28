@@ -828,6 +828,25 @@ private fun UnifiedSymbolBottomBar(
     val cornerRadius = LocalKeyCornerRadius.current
     val keyPadding = scaledKeyVisualPadding()
     val keyShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val keyFontFamily = AppFonts.keyFontFamily
+    val resolvedKeyBg = frostedKeyColor(
+        keyBackground, textColor, prefs.frostedGlass,
+        legacyStateColor = keyBackground,
+        opacityScale = glassFunctionKeyScale(keyBackground),
+        functionDepth = glassFunctionKeyDepth(keyBackground),
+    )
+    val resolvedSpecialBg = frostedKeyColor(
+        specialKeyBackground, textColor, prefs.frostedGlass,
+        legacyStateColor = specialKeyBackground,
+        opacityScale = glassFunctionKeyScale(specialKeyBackground),
+        functionDepth = glassFunctionKeyDepth(specialKeyBackground),
+    )
+    val resolvedEnterBg = frostedKeyColor(
+        enterBackground, enterForeground, prefs.frostedGlass,
+        legacyStateColor = enterBackground,
+        opacityScale = glassFunctionKeyScale(enterBackground),
+        functionDepth = glassFunctionKeyDepth(enterBackground),
+    )
     val showComma = prefs.qwertyCommaKey
     val showPeriod = prefs.qwertyPeriodKey
     val spaceWeight = bottom.space +
@@ -842,16 +861,16 @@ private fun UnifiedSymbolBottomBar(
             .testTag("unified-symbol-bottom-bar"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 与主键盘底排 modeSlotOrder 一致：slot 0（原 !@#）改为「返回」，slot 1（原 123）保持 123
+        // 与主键盘底排 modeSlotOrder 一致（1 = !@#，2 = 123）：slot 1 改为「返回」，slot 2 保持 123
         for (slot in modeSlotOrder(prefs.swapModeKeys)) {
-            val isSymbolSlot = slot == 0
+            val isSymbolSlot = slot == 1
             Box(
                 modifier = Modifier
                     .weight(bottom.mode)
                     .fillMaxHeight()
                     .padding(keyPadding)
                     .clip(keyShape)
-                    .background(specialKeyBackground)
+                    .background(resolvedSpecialBg)
                     .tolerantClick(onClick = if (isSymbolSlot) onBack else onSwitchNumber)
                     .semantics { contentDescription = if (isSymbolSlot) "返回键盘" else "数字面板" }
                     .testTag(if (isSymbolSlot) "unified-symbol-back" else "unified-symbol-number"),
@@ -862,6 +881,7 @@ private fun UnifiedSymbolBottomBar(
                     color = specialKeyForeground,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
+                    fontFamily = keyFontFamily,
                     maxLines = 1,
                 )
             }
@@ -874,7 +894,7 @@ private fun UnifiedSymbolBottomBar(
                     .fillMaxHeight()
                     .padding(keyPadding)
                     .clip(keyShape)
-                    .background(keyBackground)
+                    .background(resolvedKeyBg)
                     .tolerantClick(onClick = onComma),
                 contentAlignment = Alignment.Center,
             ) {
@@ -882,6 +902,7 @@ private fun UnifiedSymbolBottomBar(
                     text = if (isAsciiMode) "," else "，",
                     color = textColor,
                     fontSize = 18.sp,
+                    fontFamily = keyFontFamily,
                     maxLines = 1,
                 )
             }
@@ -894,7 +915,7 @@ private fun UnifiedSymbolBottomBar(
                 .fillMaxHeight()
                 .padding(keyPadding)
                 .clip(keyShape)
-                .background(keyBackground)
+                .background(resolvedKeyBg)
                 .tolerantClick(onClick = onSpace)
                 .semantics { contentDescription = "空格" }
                 .testTag("unified-symbol-space"),
@@ -904,6 +925,7 @@ private fun UnifiedSymbolBottomBar(
                 text = "␣",
                 color = textColor.copy(alpha = 0.72f),
                 fontSize = 16.sp,
+                fontFamily = keyFontFamily,
                 maxLines = 1,
             )
         }
@@ -915,7 +937,7 @@ private fun UnifiedSymbolBottomBar(
                     .fillMaxHeight()
                     .padding(keyPadding)
                     .clip(keyShape)
-                    .background(keyBackground)
+                    .background(resolvedKeyBg)
                     .tolerantClick(onClick = onPeriod),
                 contentAlignment = Alignment.Center,
             ) {
@@ -923,6 +945,7 @@ private fun UnifiedSymbolBottomBar(
                     text = if (isAsciiMode) "." else "。",
                     color = textColor,
                     fontSize = 18.sp,
+                    fontFamily = keyFontFamily,
                     maxLines = 1,
                 )
             }
@@ -930,7 +953,7 @@ private fun UnifiedSymbolBottomBar(
 
         // 原语言切换键位置改为退格
         RepeatingDeleteButton(
-            backgroundColor = specialKeyBackground,
+            backgroundColor = resolvedSpecialBg,
             iconColor = specialKeyForeground,
             keyShape = keyShape,
             onPress = onDeletePress,
@@ -949,7 +972,7 @@ private fun UnifiedSymbolBottomBar(
                 .fillMaxHeight()
                 .padding(keyPadding)
                 .clip(keyShape)
-                .background(enterBackground)
+                .background(resolvedEnterBg)
                 .tolerantClick(onClick = onEnter)
                 .semantics { contentDescription = "回车" }
                 .testTag("unified-symbol-enter"),
@@ -961,6 +984,7 @@ private fun UnifiedSymbolBottomBar(
                     color = enterForeground,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
+                    fontFamily = keyFontFamily,
                     maxLines = 1,
                 )
             } else {

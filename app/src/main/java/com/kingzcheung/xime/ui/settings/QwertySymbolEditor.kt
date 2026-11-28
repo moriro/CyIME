@@ -64,7 +64,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     var customLayouts by remember { mutableStateOf<List<CustomKeyboardLayout>>(emptyList()) }
     val customLayout = customLayouts.firstOrNull { it.id == merged }
     val hints = rememberSwipeHintsEnabled()
-    val variant = if (merged == null) CornerVariant.of(inputSettings.numberRow, hints.up, hints.down) else CornerVariant.BOTH
+    val variant = CornerVariant.BOTH
     var followOverrides by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     val follows = if (merged == null) QwertySwipeSymbols.follows(english, variant, followOverrides) else emptySet()
     var rowInput by remember { mutableStateOf(false) }
@@ -250,7 +250,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     val side = SideSymbolTarget.entries.firstOrNull { it.key == sideTarget }?.let(::sideSymbolPage)
         ?.takeUnless { it == SideSymbolTarget.NUMBER_ROW }
     val tabName = side?.let(::sideSymbolPageLabel) ?: customLayout?.name ?: if (fourteen) "中文14键"
-        else "${if (english) "英文26键" else "中文26键"}（${variant.label}）"
+        else if (english) "英文26键" else "中文26键"
 
     val boardRows = if (fourteen) FourteenKeySymbols.rows
         else customLayout?.let(CustomLayoutSymbols::rows)
@@ -319,30 +319,14 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
                 SymbolSwitchRow("显示数字行", "在字母上方加一排数字", inputSettings.numberRow, "symbol-switch-number-row") {
                     SettingsPreferences.setNumberRowEnabled(context, it)
                 }
-                if (merged == null) {
-                    SymbolSwitchRow("上方角标提示", "显示按键右上角的小符号", hints.up, "symbol-switch-up") {
-                        SettingsPreferences.setSwipeUpHintsEnabled(context, it)
+                if (merged == null && !english) {
+                    val followWidthAll = follows.isNotEmpty()
+                    SymbolSwitchRow("跟随全角半角", "中文模式下按当前全角/半角自动转换按键扩展符号", followWidthAll, "symbol-switch-follow-width") { on ->
+                        val nextFollows = if (on) QwertySwipeSymbols.slotIds.associateWith { QwertySwipeSymbols.hasWidthPair(values[it].orEmpty()) }
+                        else QwertySwipeSymbols.slotIds.associateWith { false }
+                        persist(values, swipes, if (on) "已开启跟随全角半角" else "已关闭跟随全角半角", nextFollows)
                     }
-                    SymbolSwitchRow("下方角标提示", "显示按键左下角的小符号", hints.down, "symbol-switch-down") {
-                        SettingsPreferences.setSwipeDownHintsEnabled(context, it)
-                    }
-                    if (!english) {
-                        val followWidthAll = follows.isNotEmpty()
-                        SymbolSwitchRow("跟随全角半角", "中文模式下按当前全角/半角自动转换按键扩展符号", followWidthAll, "symbol-switch-follow-width") { on ->
-                            val nextFollows = if (on) QwertySwipeSymbols.slotIds.associateWith { QwertySwipeSymbols.hasWidthPair(values[it].orEmpty()) }
-                            else QwertySwipeSymbols.slotIds.associateWith { false }
-                            persist(values, swipes, if (on) "已开启跟随全角半角" else "已关闭跟随全角半角", nextFollows)
-                        }
-                    }
-                    Text("正在编辑「${variant.label}」这一套。", modifier = Modifier.testTag("symbol-variant"),
-                        style = MaterialTheme.typography.bodyMedium)
                 }
-
-                Text(
-                    "点任意按键配置四向拂动（前4位：上/下/左/右，空用 \\cyNone）与长按气泡。${topGesture}上方，${bottomGesture}下方。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
 
                 fun width(key: String): Double = com.kingzcheung.xime.ui.keyboard.letterKeySpan(
                     key, customLayout != null, inputSettings.evenMergedKeys,
@@ -545,10 +529,10 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
         val isLetterBoardKey = key in letterSet
         val initialItems = if (isLetterBoardKey) {
             KeySymbolConfigCodec.fromSlots4(
-                up = values["up.$key"].orEmpty(),
-                down = values["down.$key"].orEmpty(),
                 left = horizValues["left.$key"].orEmpty(),
+                up = values["up.$key"].orEmpty(),
                 right = horizValues["right.$key"].orEmpty(),
+                down = values["down.$key"].orEmpty(),
                 extras = longPressValues[key].orEmpty(),
             )
         } else {
@@ -562,10 +546,10 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
             onDone = { parsedItems ->
                 editing = null
                 if (isLetterBoardKey) {
-                    val up = parsedItems.getOrNull(0).orEmpty()
-                    val down = parsedItems.getOrNull(1).orEmpty()
-                    val left = parsedItems.getOrNull(2).orEmpty()
-                    val right = parsedItems.getOrNull(3).orEmpty()
+                    val left = parsedItems.getOrNull(0).orEmpty()
+                    val up = parsedItems.getOrNull(1).orEmpty()
+                    val right = parsedItems.getOrNull(2).orEmpty()
+                    val down = parsedItems.getOrNull(3).orEmpty()
                     val extras = parsedItems.drop(4).filter { it.isNotEmpty() }.distinct()
                     val nextValues = values + ("up.$key" to up) + ("down.$key" to down)
                     val nextHoriz = horizValues.toMutableMap().apply {
@@ -835,9 +819,9 @@ private fun KeySymbolDialog(
                     onValueChange = { configText = it },
                     singleLine = true,
                     label = { Text("扩展配置") },
-                    placeholder = { Text("a;b;\\cyNone;c;d;eve（前4位上下左右，空为 \\cyNone）") },
+                    placeholder = { Text("a;b;\\cyNone;c;d;eve（前4位左上右下，空为 \\cyNone）") },
                     supportingText = {
-                        Text("默认单字拆分，含 ; 按 ; 分隔，\\ 转义；前4项为上拂/下拂/左拂/右拂，其余为长按气泡", style = MaterialTheme.typography.bodySmall)
+                        Text("默认单字拆分，含 ; 按 ; 分隔，\\ 转义；前4项为左拂/上拂/右拂/下拂，其余为长按气泡", style = MaterialTheme.typography.bodySmall)
                     },
                     modifier = Modifier.fillMaxWidth().testTag("symbol-editor-long-press"),
                 )
@@ -873,11 +857,11 @@ private fun KeySymbolDialog(
                     }
                 }
 
-                // 最下方完整预览：上拂 / 下拂 / 左拂 / 右拂 + 长按气泡项
+                // 最下方完整预览：左拂 / 上拂 / 右拂 / 下拂 + 长按气泡项
                 if (parsed.isNotEmpty()) {
                     HorizontalDivider()
                     Text("预览", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val directionNames = listOf("上拂", "下拂", "左拂", "右拂")
+                    val directionNames = listOf("左拂", "上拂", "右拂", "下拂")
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val previewCount = maxOf(parsed.size, if (parsed.size > 2) 4 else parsed.size)
                         for (idx in 0 until previewCount) {
@@ -931,7 +915,7 @@ private fun KeySymbolCodeDialog(
         title = { Text("编辑") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("每行 key = value，# 为注释。前 4 项对应上/下/左/右拂动（空位用 \\cyNone），其余为长按气泡。",
+                Text("每行 key = value，# 为注释。前 4 项对应左/上/右/下拂动（空位用 \\cyNone），其余为长按气泡。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     value = code,

@@ -294,6 +294,8 @@ private fun ThemeSettingsPage(
                     changeAppearance(context, onThemeChanged) { SettingsPreferences.setKeyShape(context, shape) }
                 }
             }
+            item { FontAndSizeSettingsSection(onChanged = onThemeChanged) }
+            item { OpacitySettingsSection(onChanged = onThemeChanged) }
             item { KeyboardAppearanceSettings() }
             item {
                 SettingsSection(title = "桌面图标") {
@@ -551,5 +553,243 @@ private fun CustomImageThemeSection(currentThemeId: String, imageTheme: Boolean,
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
         )
+    }
+}
+
+/**
+ * 主题与外观 › 字体与字号：汇总字体选择（含导入 TTF/OTF）以及按键、候选词、拼音字号。
+ */
+@Composable
+private fun FontAndSizeSettingsSection(onChanged: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var fontChoice by remember { mutableStateOf(SettingsPreferences.getKeyboardFontChoice(context)) }
+    val savedPrefs = rememberKeyboardInputPreferences()
+    var keyTextScale by remember(savedPrefs.keyTextScale) { mutableStateOf(savedPrefs.keyTextScale) }
+    val candidateDefaultSp = SettingsPreferences.DEFAULT_CANDIDATE_TEXT_SIZE
+    var candidateTextSize by remember { mutableStateOf(SettingsPreferences.getCandidateTextSize(context).toFloat()) }
+    var preeditScale by remember { mutableStateOf(SettingsPreferences.preeditTextScale(context)) }
+
+    val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                com.kingzcheung.xime.ui.keyboard.AppFonts.importUserFont(context, uri)
+            }
+            res.onSuccess { name ->
+                fontChoice = SettingsPreferences.getKeyboardFontChoice(context)
+                onChanged()
+                com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "已应用字体：$name", android.widget.Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "字体读取失败，请选择有效的 TTF/OTF 字体", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    SettingsSection(title = "字体与字号") {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                Modifier.settingsSearchAnchor("键盘字体", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("键盘字体", style = MaterialTheme.typography.titleSmall)
+                val presets = listOf(
+                    com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_SYSTEM to "系统默认",
+                    com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_SANS to "无衬线",
+                    com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_SERIF to "衬线",
+                    com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_MONOSPACE to "等宽",
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    presets.forEach { (id, label) ->
+                        val selected = fontChoice == id
+                        androidx.compose.material3.FilterChip(
+                            selected = selected,
+                            onClick = {
+                                fontChoice = id
+                                changeAppearance(context, onChanged) {
+                                    SettingsPreferences.setKeyboardFontChoice(context, id)
+                                    com.kingzcheung.xime.ui.keyboard.AppFonts.applyUserFont(context)
+                                }
+                            },
+                            label = { Text(label, maxLines = 1) },
+                            modifier = Modifier.weight(1f).testTag("font-choice:$id"),
+                        )
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = { fontPicker.launch(arrayOf("font/*", "application/octet-stream", "*/*")) },
+                        modifier = Modifier.testTag("font-import-button"),
+                    ) {
+                        Text("导入自定义字体 (.ttf / .otf)")
+                    }
+                    if (fontChoice.startsWith(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_CUSTOM_PREFIX)) {
+                        Text(
+                            text = com.kingzcheung.xime.ui.keyboard.AppFonts.customFontDisplayName(fontChoice),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+
+            androidx.compose.material3.HorizontalDivider()
+
+            Column(
+                Modifier.settingsSearchAnchor("按键字号", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("按键字号：${(keyTextScale * 100).toInt()}%", style = MaterialTheme.typography.titleSmall)
+                androidx.compose.material3.Text(
+                    text = "a b c  A B C  拼音",
+                    fontSize = (16f * keyTextScale).let { androidx.compose.ui.unit.TextUnit(it, androidx.compose.ui.unit.TextUnitType.Sp) },
+                    fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.keyFontFamily,
+                )
+                androidx.compose.material3.Slider(
+                    value = keyTextScale,
+                    onValueChange = { keyTextScale = it },
+                    onValueChangeFinished = {
+                        com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                            .copy(keyTextScale = keyTextScale).save(context)
+                    },
+                    valueRange = 0.8f..1.6f,
+                    steps = 15,
+                    modifier = Modifier.testTag("key-text-scale-slider"),
+                )
+            }
+
+            androidx.compose.material3.HorizontalDivider()
+
+            Column(
+                Modifier.settingsSearchAnchor("候选字大小", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val shownSp = kotlin.math.round(candidateTextSize).toInt()
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text("候选字大小", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        "$shownSp sp",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("candidate-text-size-value"),
+                    )
+                    if (shownSp == candidateDefaultSp) {
+                        Spacer(Modifier.width(6.dp))
+                        Text("默认", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(
+                        onClick = {
+                            candidateTextSize = candidateDefaultSp.toFloat()
+                            SettingsPreferences.setCandidateTextSize(context, candidateDefaultSp)
+                        },
+                        enabled = shownSp != candidateDefaultSp,
+                        modifier = Modifier.testTag("candidate-text-size-reset"),
+                    ) { Text("恢复默认") }
+                }
+                Text("超过 22 时候选栏会变高", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.material3.Slider(
+                    value = candidateTextSize,
+                    onValueChange = { candidateTextSize = it },
+                    onValueChangeFinished = {
+                        SettingsPreferences.setCandidateTextSize(context, kotlin.math.round(candidateTextSize).toInt())
+                    },
+                    valueRange = com.kingzcheung.xime.ui.keyboard.CANDIDATE_TEXT_SIZE_MIN_SP.toFloat()..
+                        com.kingzcheung.xime.ui.keyboard.CANDIDATE_TEXT_SIZE_MAX_SP.toFloat(),
+                    steps = com.kingzcheung.xime.ui.keyboard.CANDIDATE_TEXT_SIZE_MAX_SP -
+                        com.kingzcheung.xime.ui.keyboard.CANDIDATE_TEXT_SIZE_MIN_SP - 1,
+                )
+            }
+
+            androidx.compose.material3.HorizontalDivider()
+
+            Column(
+                Modifier.settingsSearchAnchor("拼音大小", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("拼音大小：${kotlin.math.round(preeditScale * 100).toInt()}%", style = MaterialTheme.typography.titleSmall)
+                Text("调整小标签、方块、整行与气泡中的拼音字号", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.material3.Slider(
+                    value = preeditScale,
+                    onValueChange = { preeditScale = SettingsPreferences.normalizePreeditTextScale(it) },
+                    onValueChangeFinished = { SettingsPreferences.setPreeditTextScale(context, preeditScale) },
+                    valueRange = 0.75f..1.4f,
+                    steps = 12,
+                    modifier = Modifier.testTag("preedit-text-scale-slider"),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 主题与外观 › 透明度：汇总键盘整体、角标与拼音气泡透明度。
+ */
+@Composable
+private fun OpacitySettingsSection(onChanged: () -> Unit) {
+    val context = LocalContext.current
+    val keyPrefs = rememberKeyboardInputPreferences()
+    var keyboardOpacity by remember { mutableStateOf(SettingsPreferences.getKeyboardOpacity(context)) }
+    var cornerOpacity by remember(keyPrefs.cornerHintOpacity) { mutableStateOf(keyPrefs.cornerHintOpacity) }
+    var bubbleOpacity by remember(keyPrefs.preeditBubbleOpacity) { mutableStateOf(keyPrefs.preeditBubbleOpacity) }
+
+    SettingsSection(title = "透明度") {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.settingsSearchAnchor("键盘不透明度", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth()) {
+                Text("键盘不透明度：${kotlin.math.round(keyboardOpacity * 100).toInt()}%", style = MaterialTheme.typography.titleSmall)
+                Text("调低后键盘整体更透明", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.material3.Slider(
+                    value = keyboardOpacity,
+                    onValueChange = { keyboardOpacity = (kotlin.math.round(it * 20f) / 20f).coerceIn(0.3f, 1f) },
+                    onValueChangeFinished = {
+                        changeAppearance(context, onChanged) {
+                            SettingsPreferences.setKeyboardOpacity(context, keyboardOpacity)
+                        }
+                    },
+                    valueRange = 0.3f..1f,
+                    steps = 13,
+                    modifier = Modifier.testTag("keyboard-opacity-slider"),
+                )
+            }
+
+            androidx.compose.material3.HorizontalDivider()
+
+            Column(Modifier.settingsSearchAnchor("角标不透明度", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth()) {
+                Text("角标不透明度：${kotlin.math.round(cornerOpacity * 100).toInt()}%", style = MaterialTheme.typography.titleSmall)
+                androidx.compose.material3.Slider(
+                    value = cornerOpacity,
+                    onValueChange = { cornerOpacity = com.kingzcheung.xime.ui.keyboard.normalizeCornerHintOpacity(it) },
+                    onValueChangeFinished = {
+                        com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                            .copy(cornerHintOpacity = cornerOpacity).save(context)
+                    },
+                    valueRange = 0.1f..1f,
+                    steps = 17,
+                    modifier = Modifier.testTag("corner-hint-opacity"),
+                )
+            }
+
+            androidx.compose.material3.HorizontalDivider()
+
+            Column(Modifier.settingsSearchAnchor("拼音气泡不透明度", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth()) {
+                Text("拼音气泡不透明度：${kotlin.math.round(bubbleOpacity * 100).toInt()}%", style = MaterialTheme.typography.titleSmall)
+                Text("调低更透明", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.material3.Slider(
+                    value = bubbleOpacity,
+                    onValueChange = { bubbleOpacity = SettingsPreferences.normalizePreeditBubbleOpacity(it) },
+                    onValueChangeFinished = { SettingsPreferences.setPreeditBubbleOpacity(context, bubbleOpacity) },
+                    valueRange = 0.2f..1f,
+                    steps = 15,
+                    modifier = Modifier.testTag("preedit-bubble-opacity-slider"),
+                )
+            }
+        }
     }
 }

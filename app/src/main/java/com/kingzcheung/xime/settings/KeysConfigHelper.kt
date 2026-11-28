@@ -957,9 +957,9 @@ object KeysConfigHelper {
     var numberRowCorners: Boolean
         get() = cornerVariant.numberRow
         set(value) { cornerVariant = CornerVariant.of(value, cornerVariant.showsUp, cornerVariant.showsDown) }
-    internal fun refreshCornerVariant(context: Context) {
-        cornerVariant = CornerVariant.of(SettingsPreferences.isNumberRowEnabled(context),
-            SettingsPreferences.isSwipeUpHintsEnabled(context), SettingsPreferences.isSwipeDownHintsEnabled(context))
+    internal fun refreshCornerVariant(@Suppress("UNUSED_PARAMETER") context: Context) {
+        // 统一使用单一按键扩展配置，不再按是否开启数字行拆分多套方案。
+        cornerVariant = CornerVariant.BOTH
     }
     /** 键盘现在是全角还是半角：打开了「跟随全角半角」的角标按它换写法。键盘重画时由 KeyboardView 更新。 */
     private val cornerFullWidthState = mutableStateOf(true)

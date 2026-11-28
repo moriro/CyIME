@@ -3,10 +3,14 @@ package com.kingzcheung.xime.ui.keyboard
 import android.content.Context
 import android.content.res.AssetManager
 import android.graphics.Typeface
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Log
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import com.kingzcheung.xime.settings.KeyboardFontConfig
+import com.kingzcheung.xime.settings.SettingsPreferences
 import java.io.File
 
 /**
@@ -55,10 +59,25 @@ object AppFonts {
     // 粗体 Typeface 缓存（避免每次访问都新建）
     private var _keyFontTypeface: Typeface? = null
 
+    // 用户在「主题与外观」中主动选择的字体（优先于默认系统字体，变更时触发 Compose 重组）
+    private val userFontVersionState = mutableIntStateOf(0)
+    private var _userTypeface: Typeface? = null
+    private var _userFontFamily: FontFamily? = null
+
+    const val FONT_SYSTEM = "system"
+    const val FONT_SANS = "sans"
+    const val FONT_SERIF = "serif"
+    const val FONT_MONOSPACE = "monospace"
+    const val FONT_CUSTOM_PREFIX = "custom:"
+
     /** 按键主字 Typeface */
-    val keyTypeface: Typeface get() = _keyTypeface ?: Typeface.DEFAULT
+    val keyTypeface: Typeface get() {
+        userFontVersionState.intValue
+        return _userTypeface ?: _keyTypeface ?: Typeface.DEFAULT
+    }
     /** 按键主字粗体 Typeface（用于编辑键盘方向标签等） */
     val keyFontTypeface: Typeface get() {
+        userFontVersionState.intValue
         val cached = _keyFontTypeface
         if (cached != null) return cached
         val created = Typeface.create(keyTypeface, Typeface.BOLD)
@@ -68,25 +87,107 @@ object AppFonts {
     /** 字根标签 Typeface */
     val keyLabelTypeface: Typeface get() = _keyLabelTypeface ?: chaiPuaTypeface
     /** 候选项 Typeface */
-    val candidateTypeface: Typeface get() = _candidateTypeface ?: Typeface.DEFAULT
+    val candidateTypeface: Typeface get() {
+        userFontVersionState.intValue
+        return _userTypeface ?: _candidateTypeface ?: Typeface.DEFAULT
+    }
     /** 注释 Typeface */
-    val commentTypeface: Typeface get() = _commentTypeface ?: Typeface.DEFAULT
+    val commentTypeface: Typeface get() {
+        userFontVersionState.intValue
+        return _userTypeface ?: _commentTypeface ?: Typeface.DEFAULT
+    }
 
     /** 按键主字 FontFamily */
-    val keyFontFamily: FontFamily get() = _keyFontFamily ?: FontFamily.Default
+    val keyFontFamily: FontFamily get() {
+        userFontVersionState.intValue
+        return _userFontFamily ?: _keyFontFamily ?: FontFamily.Default
+    }
     /** 字根标签 FontFamily */
     val keyLabelFontFamily: FontFamily get() = _keyLabelFontFamily ?: chaiPuaFontFamily
     /** 候选项 FontFamily */
-    val candidateFontFamily: FontFamily get() = _candidateFontFamily ?: FontFamily.Default
+    val candidateFontFamily: FontFamily get() {
+        userFontVersionState.intValue
+        return _userFontFamily ?: _candidateFontFamily ?: FontFamily.Default
+    }
     /** 注释 FontFamily */
-    val commentFontFamily: FontFamily get() = _commentFontFamily ?: FontFamily.Default
+    val commentFontFamily: FontFamily get() {
+        userFontVersionState.intValue
+        return _userFontFamily ?: _commentFontFamily ?: FontFamily.Default
+    }
 
     fun initialize(context: Context) {
-        if (initialized) return
-        initialized = true
-        assetManager = context.assets
-        filesDir = context.filesDir
-        rimeDir = File(filesDir, "rime")
+        if (!initialized) {
+            initialized = true
+            assetManager = context.assets
+            filesDir = context.filesDir
+            rimeDir = File(filesDir, "rime")
+        }
+        applyUserFont(context)
+    }
+
+    /** 根据设置中的字体选择更新全局字体缓存并触发界面刷新。 */
+    fun applyUserFont(context: Context) {
+        val choice = SettingsPreferences.getKeyboardFontChoice(context)
+        applyFontChoice(context.filesDir, choice)
+    }
+
+    internal fun applyFontChoice(appFilesDir: File?, choice: String) {
+        when {
+            choice == FONT_SANS -> {
+                _userTypeface = Typeface.SANS_SERIF
+                _userFontFamily = FontFamily.SansSerif
+            }
+            choice == FONT_SERIF -> {
+                _userTypeface = Typeface.SERIF
+                _userFontFamily = FontFamily.Serif
+            }
+            choice == FONT_MONOSPACE -> {
+                _userTypeface = Typeface.MONOSPACE
+                _userFontFamily = FontFamily.Monospace
+            }
+            choice.startsWith(FONT_CUSTOM_PREFIX) && appFilesDir != null -> {
+                val fileName = choice.removePrefix(FONT_CUSTOM_PREFIX)
+                val fontFile = File(File(appFilesDir, "fonts"), fileName)
+                val tf = if (fontFile.exists()) runCatching { Typeface.createFromFile(fontFile) }.getOrNull() else null
+                _userTypeface = tf
+                _userFontFamily = tf?.let { FontFamily(it) }
+            }
+            else -> {
+                _userTypeface = null
+                _userFontFamily = null
+            }
+        }
+        _keyFontTypeface = null
+        userFontVersionState.intValue++
+    }
+
+    /** 从系统文件选择器导入自定义字体（.ttf / .otf）并立即应用。 */
+    fun importUserFont(context: Context, uri: Uri): Result<String> = runCatching {
+        val displayName = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull().orEmpty()
+        val ext = displayName.substringAfterLast('.', "ttf").lowercase().takeIf { it in setOf("ttf", "otf", "ttc") } ?: "ttf"
+        val cleanBase = displayName.substringBeforeLast('.').replace(Regex("[^a-zA-Z0-9_\\-\\u4e00-\\u9fff]"), "_").take(32).ifBlank { "custom" }
+        val fontsDir = File(context.filesDir, "fonts").apply { mkdirs() }
+        val dest = File(fontsDir, "${cleanBase}_${System.currentTimeMillis()}.$ext")
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            dest.outputStream().use { output -> input.copyTo(output) }
+        } ?: error("无法读取字体文件")
+        // 验证字体文件可读
+        val tf = Typeface.createFromFile(dest)
+        requireNotNull(tf) { "无效的字体文件" }
+        val choice = FONT_CUSTOM_PREFIX + dest.name
+        SettingsPreferences.setKeyboardFontChoice(context, choice)
+        applyFontChoice(context.filesDir, choice)
+        displayName.ifBlank { dest.name }
+    }
+
+    fun customFontDisplayName(choice: String): String {
+        if (!choice.startsWith(FONT_CUSTOM_PREFIX)) return ""
+        val raw = choice.removePrefix(FONT_CUSTOM_PREFIX)
+        return raw.replace(Regex("_\\d+\\.(ttf|otf|ttc)$"), ".$1")
     }
 
     /**

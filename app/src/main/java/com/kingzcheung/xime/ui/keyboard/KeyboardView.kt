@@ -2865,11 +2865,14 @@ fun KeyboardView(
                                 },
                                 onImageEmojiSelect = callbacks.onCommitImage,
                                 onBack = {
-                                    if (openedFromEmoji) viewModel.closeOverlay()
-                                    else viewModel.returnToTextKeyboard()
+                                    viewModel.closeOverlay()
+                                    viewModel.returnToTextKeyboard()
                                 },
                                 onEnter = { callbacks.onKeyPress("enter", false) },
-                                onSwitchNumber = { callbacks.onKeyPress("number", false) },
+                                onSwitchNumber = {
+                                    viewModel.closeOverlay()
+                                    viewModel.enterPanel(com.kingzcheung.xime.keyboard.PanelType.NUMBER)
+                                },
                                 onOpenEmojiSearch = callbacks.onEmojiSearchOpen,
                                 onOpenSymbolSettings = {
                                     viewModel.closeOverlay()

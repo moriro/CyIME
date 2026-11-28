@@ -231,7 +231,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
      * 接着打的字对不上了就收起这一组。开关关着时不读输入框；密码框、键盘里的面板输入框、打着拼音时不给。主线程调用。
      */
     private fun offerEmailSuffixes() {
-        if (!SettingsPreferences.getPrefsPublic(service).getBoolean(EmailSuffixes.PREF_KEY, true)) return
+        val emailOn = SettingsPreferences.getPrefsPublic(service).getBoolean(EmailSuffixes.PREF_KEY, true)
+        val hotOn = com.kingzcheung.xime.settings.LuaHotstrings.isEnabled(service)
+        if (!emailOn && !hotOn) return
         if (service.uiState.value.inputTarget.isInternal || service.isSecretEditor()) return
         // 接着实体键盘时数字键、空格会选候选栏上的词：打 126.com 的 1 会选走 qq.com，不给。
         if (service.hasHardwareKeyboard) return
@@ -239,7 +241,11 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         if (state.isComposing || state.inputText.isNotEmpty() || service.t9PartialSegments.isNotEmpty()) return
         val ic = service.currentInputConnection ?: return
         val before = runCatching { ic.getTextBeforeCursor(EmailSuffixes.CONTEXT_LENGTH, 0)?.toString() }.getOrNull() ?: return
-        val domains = EmailSuffixes.suggestions(before)
+        val hotDomains = if (hotOn && before.endsWith("@")) {
+            com.kingzcheung.xime.settings.LuaHotstrings.evaluate(service, code = "@", before = before).map { it.text }
+        } else emptyList()
+        val emailDomains = if (emailOn) EmailSuffixes.suggestions(before) else emptyList()
+        val domains = (hotDomains + emailDomains).distinct()
         if (domains.isEmpty()) {
             if (EmailSuffixes.isSuggestionList(state.associationCandidates))
                 service.candidateState.value = state.copy(associationCandidates = emptyList())
@@ -263,8 +269,10 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     internal suspend fun offerDigitPhrases() {
         val numbers = if (NumberHistory.isEnabled(service)) NumberHistory.load(service) else null
         val phrases = if (DigitPhrases.isEnabled(service)) DigitPhrases.phrases(service) else emptyList()
-        if (phrases.isEmpty() && numbers == null) return
-        val finished = withEditor { showDigitPhrases(phrases, numbers) }
+        val hotDigit = com.kingzcheung.xime.settings.LuaHotstrings.isEnabled(service) &&
+            com.kingzcheung.xime.settings.LuaHotstrings.isDigitInputEnabled(service)
+        if (phrases.isEmpty() && numbers == null && !hotDigit) return
+        val finished = withEditor { showDigitPhrases(phrases, numbers, hotDigit) }
         // 上一串打完了的数字：记一次（文件在后台写）。
         finished?.let { NumberHistory.record(service, it) }
     }
@@ -311,7 +319,11 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     }
 
     /** 返回上一串已经打完、该记下的常用数字（没开「联想常用数字」或没有时为 null）。 */
-    private fun showDigitPhrases(phrases: List<com.kingzcheung.xime.settings.DictEntry>, numbers: NumberMemory?): String? {
+    private fun showDigitPhrases(
+        phrases: List<com.kingzcheung.xime.settings.DictEntry>,
+        numbers: NumberMemory?,
+        hotDigit: Boolean = false,
+    ): String? {
         val before = digitPhraseContext()
         // 算式里的数字、无痕时打的数字不记；这一串也丢掉，不接着算。
         val finished = when {
@@ -319,9 +331,15 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             service.calculatorEngine.isActive() || com.kingzcheung.xime.settings.IncognitoState.active -> { numberRun.reset(); null }
             else -> numberRun.onDigit(before)
         }
+        val alnumToken = if (hotDigit && before != null) Regex("[a-zA-Z0-9_]+$").find(before)?.value else null
+        val hotWords = if (!alnumToken.isNullOrEmpty()) {
+            com.kingzcheung.xime.settings.LuaHotstrings.evaluate(service, code = alnumToken, before = before.orEmpty()).map { it.text }
+        } else emptyList()
         val typed = before?.let(DigitPhrases::typedDigits)
-        val words = typed?.let { digitWords(it, phrases, numbers) }.orEmpty()
-        if (before == null || typed == null || words.isEmpty()) {
+        val digitMatched = typed?.let { digitWords(it, phrases, numbers) }.orEmpty()
+        val words = (hotWords + digitMatched).distinct()
+        val replaceTarget = if (hotWords.isNotEmpty() && !alnumToken.isNullOrEmpty()) alnumToken else typed
+        if (before == null || replaceTarget.isNullOrEmpty() || words.isEmpty()) {
             // 接着打的数字对不上了：收起上一位给的那一组，别留着换错数字。
             if (service.candidateState.value.isDigitPhraseList) service.candidateState.value = service.candidateState.value.copy(
                 associationCandidates = emptyList(), digitPhrases = emptyList(), digitPhraseText = "")
@@ -331,7 +349,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         // 联想上下文对上光标前的文字：光标更新时才不会当成上下文变了，把短语清掉。
         service.predictionManager.replaceCommittedText(before)
         service.candidateState.value = service.candidateState.value.copy(associationCandidates = words,
-            digitPhrases = words, digitPhraseText = typed, pendingEnglishText = "", isShowingRecentClipboard = false)
+            digitPhrases = words, digitPhraseText = replaceTarget, pendingEnglishText = "", isShowingRecentClipboard = false)
         return finished
     }
 
@@ -355,7 +373,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         val before = runCatching {
             service.currentInputConnection?.getTextBeforeCursor(DigitPhrases.CONTEXT_LENGTH, 0)?.toString()
         }.getOrNull()
-        val replaced = DigitPhrases.typedDigits(before) == state.digitPhraseText &&
+        val replaced = (DigitPhrases.typedDigits(before) == state.digitPhraseText ||
+            before?.endsWith(state.digitPhraseText) == true) &&
             service.replaceBeforeCursor(state.digitPhraseText, com.kingzcheung.xime.settings.PhraseLineBreaks.typed(word))
         service.candidateState.value = service.candidateState.value.copy(associationCandidates = emptyList(),
             digitPhrases = emptyList(), digitPhraseText = "")
@@ -649,7 +668,9 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         val session = service.uiState.value.inputSessionId
         englishCompletionPending = pending
         service.serviceScope.launch {
-            val words = service.predictionManager.getEnglishAssociations(pending)
+            val hotWords = com.kingzcheung.xime.settings.LuaHotstrings.evaluate(service, code = pending).map { it.text }
+            val assocWords = service.predictionManager.getEnglishAssociations(pending)
+            val words = (hotWords + assocWords).distinct()
             withContext(Dispatchers.Main) {
                 val current = service.candidateState.value
                 if (englishCompletionSequence.get() == sequence && current.pendingEnglishText == pending && service.uiState.value.inputSessionId == session && service.uiState.value.let {

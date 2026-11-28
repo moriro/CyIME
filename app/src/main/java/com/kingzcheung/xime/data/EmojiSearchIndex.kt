@@ -22,16 +22,31 @@ internal object EmojiSearchIndex {
     }
 
     fun search(rawQuery: String, limit: Int = 72): List<String> {
-        val cleaned = rawQuery.trim().lowercase(Locale.ROOT)
-        if (cleaned.isEmpty()) return emptyList()
-        val stripped = cleaned.removePrefix(":").removeSuffix(":").removePrefix("u+").removePrefix("0x")
+        val trimmed = rawQuery.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val cleaned = trimmed.lowercase(Locale.ROOT)
+        // 支持直接输入 Emoji、Unicode 转义（\u{1f600} / \u2764 / U+1F600 / 0x1F600 / 1f600）、中英文与短码
+        val unicodeEsc = Regex("""^\\u\{([0-9a-fA-F]{2,6})\}$|^\\u([0-9a-fA-F]{4})$""").matchEntire(cleaned)
+        val stripped = when {
+            unicodeEsc != null -> (unicodeEsc.groupValues[1].ifEmpty { unicodeEsc.groupValues[2] }).lowercase(Locale.ROOT)
+            else -> cleaned
+                .removePrefix(":")
+                .removeSuffix(":")
+                .removePrefix("u+")
+                .removePrefix("0x")
+        }
         if (stripped.isEmpty()) return emptyList()
+        val strippedNoVs = trimmed.replace("\uFE0F", "")
+        val queryHex = buildCodepointHex(trimmed)
         val tokens = stripped.split(Regex("\\s+")).filter { it.isNotEmpty() }
         val exactMatches = ArrayList<String>()
         val prefixMatches = ArrayList<String>()
         val containsMatches = ArrayList<String>()
         for (entry in entries) {
-            if (entry.emoji == cleaned) {
+            val entryNoVs = entry.emoji.replace("\uFE0F", "")
+            if (entry.emoji == trimmed || entryNoVs == strippedNoVs ||
+                (queryHex.isNotEmpty() && (entry.hexCode == queryHex || entry.hexCode.startsWith("$queryHex-")))
+            ) {
                 exactMatches += entry.emoji
                 continue
             }
@@ -40,18 +55,34 @@ internal object EmojiSearchIndex {
                 continue
             }
             val matchedAll = tokens.all { t ->
-                entry.searchBlob.contains(t) || entry.hexCode.contains(t)
+                val tClean = t.removePrefix("u+").removePrefix("0x")
+                entry.searchBlob.contains(tClean) || entry.hexCode.contains(tClean) || entry.emoji.contains(t)
             }
             if (!matchedAll) continue
             val isPrefix = tokens.any { t ->
-                entry.shortcodes.split(' ').any { it.startsWith(t) } ||
-                    entry.searchBlob.startsWith(t) ||
-                    entry.hexCode.startsWith(t)
+                val tClean = t.removePrefix("u+").removePrefix("0x")
+                entry.shortcodes.split(' ').any { it.startsWith(tClean) } ||
+                    entry.searchBlob.startsWith(tClean) ||
+                    entry.hexCode.startsWith(tClean)
             }
             if (isPrefix) prefixMatches += entry.emoji else containsMatches += entry.emoji
             if (exactMatches.size + prefixMatches.size + containsMatches.size >= limit * 2) break
         }
         return (exactMatches + prefixMatches + containsMatches).distinct().take(limit)
+    }
+
+    private fun buildCodepointHex(text: String): String {
+        val parts = ArrayList<String>(4)
+        var i = 0
+        var hasNonAscii = false
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            i += Character.charCount(cp)
+            if (cp == 0xFE0F || cp == 0x200D) continue
+            if (cp > 0x7F) hasNonAscii = true
+            parts += cp.toString(16).lowercase(Locale.ROOT)
+        }
+        return if (hasNonAscii) parts.joinToString("-") else ""
     }
 
     private fun buildIndex(): List<Entry> {

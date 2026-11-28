@@ -196,16 +196,20 @@ internal object CustomKeySymbols {
         for ((rawKey, items) in entries) {
             val key = KeySymbolConfigCodec.normalizeKey(rawKey)
             if (key in qwertyLetters) {
-                nextValues["up.$key"] = items.getOrNull(0).orEmpty()
-                nextValues["down.$key"] = items.getOrNull(1).orEmpty()
                 if (fourWay) {
-                    val left = items.getOrNull(2).orEmpty()
-                    val right = items.getOrNull(3).orEmpty()
+                    val left = items.getOrNull(0).orEmpty()
+                    val up = items.getOrNull(1).orEmpty()
+                    val right = items.getOrNull(2).orEmpty()
+                    val down = items.getOrNull(3).orEmpty()
+                    nextValues["up.$key"] = up
+                    nextValues["down.$key"] = down
                     if (left.isNotEmpty()) nextHoriz["left.$key"] = left
                     if (right.isNotEmpty()) nextHoriz["right.$key"] = right
                     val extras = items.drop(4).filter { it.isNotEmpty() }.distinct()
                     if (extras.isNotEmpty()) nextExtras[key] = extras
                 } else {
+                    nextValues["up.$key"] = items.getOrNull(0).orEmpty()
+                    nextValues["down.$key"] = items.getOrNull(1).orEmpty()
                     val extras = items.drop(2).filter { it.isNotEmpty() }.distinct()
                     if (extras.isNotEmpty()) nextExtras[key] = extras
                 }
@@ -241,10 +245,10 @@ internal object CustomKeySymbols {
                 if (key in qwertyLetters) {
                     if (fourWay || horizValues["left.$key"] != null || horizValues["right.$key"] != null) {
                         KeySymbolConfigCodec.fromSlots4(
-                            up = qwertyValues["up.$key"].orEmpty(),
-                            down = qwertyValues["down.$key"].orEmpty(),
                             left = horizValues["left.$key"].orEmpty(),
+                            up = qwertyValues["up.$key"].orEmpty(),
                             right = horizValues["right.$key"].orEmpty(),
+                            down = qwertyValues["down.$key"].orEmpty(),
                             extras = letterExtras[key].orEmpty(),
                         )
                     } else {
@@ -280,10 +284,10 @@ internal object CustomKeySymbols {
             itemsForKey = { key ->
                 if (fourWay || horizValues["left.$key"] != null || horizValues["right.$key"] != null) {
                     KeySymbolConfigCodec.fromSlots4(
-                        up = values["up.$key"].orEmpty(),
-                        down = values["down.$key"].orEmpty(),
                         left = horizValues["left.$key"].orEmpty(),
+                        up = values["up.$key"].orEmpty(),
                         right = horizValues["right.$key"].orEmpty(),
+                        down = values["down.$key"].orEmpty(),
                         extras = extras[key].orEmpty(),
                     )
                 } else {
@@ -311,16 +315,20 @@ internal object CustomKeySymbols {
         for ((rawKey, items) in entries) {
             val key = KeySymbolConfigCodec.normalizeKey(rawKey)
             if (key !in valid) continue
-            nextValues["up.$key"] = items.getOrNull(0).orEmpty()
-            nextValues["down.$key"] = items.getOrNull(1).orEmpty()
             if (fourWay) {
-                val left = items.getOrNull(2).orEmpty()
-                val right = items.getOrNull(3).orEmpty()
+                val left = items.getOrNull(0).orEmpty()
+                val up = items.getOrNull(1).orEmpty()
+                val right = items.getOrNull(2).orEmpty()
+                val down = items.getOrNull(3).orEmpty()
+                nextValues["up.$key"] = up
+                nextValues["down.$key"] = down
                 if (left.isNotEmpty()) nextHoriz["left.$key"] = left
                 if (right.isNotEmpty()) nextHoriz["right.$key"] = right
                 val extra = items.drop(4).filter { it.isNotEmpty() }.distinct()
                 if (extra.isNotEmpty()) nextExtras[key] = extra
             } else {
+                nextValues["up.$key"] = items.getOrNull(0).orEmpty()
+                nextValues["down.$key"] = items.getOrNull(1).orEmpty()
                 val extra = items.drop(2).filter { it.isNotEmpty() }.distinct()
                 if (extra.isNotEmpty()) nextExtras[key] = extra
             }

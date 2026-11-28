@@ -92,7 +92,7 @@ internal fun InputExperienceSettings(
                 )
                 val gestureOptions = listOf(
                     Triple(0, "上下拂动输入", "上下拂动输入角标，长按可弹出气泡"),
-                    Triple(1, "十字拂动输入", "如日语键盘效果，支持上下左右四向拂动与方向圆盘"),
+                    Triple(1, "十字拂动输入", "同日语键盘，按左、上、右、下四向拂动并显示方向圆盘"),
                     Triple(2, "长按气泡", "长按弹出角标与扩展符号气泡"),
                 )
                 gestureOptions.forEach { (idx, label, desc) ->
@@ -107,7 +107,7 @@ internal fun InputExperienceSettings(
                                         .copy(cornerSymbolInput = true, crossFlickInput = false, letterLongPressMenu = true)
                                     1 -> com.kingzcheung.xime.ui.keyboard.InputGestureLocks
                                         .withSymbolInputMode(settings, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.SWIPE_UP)
-                                        .copy(cornerSymbolInput = true, crossFlickInput = true, letterLongPressMenu = true, flickDirectionDisc = true)
+                                        .copy(cornerSymbolInput = true, crossFlickInput = true, letterLongPressMenu = false, flickDirectionDisc = true)
                                     else -> com.kingzcheung.xime.ui.keyboard.InputGestureLocks
                                         .withSymbolInputMode(settings, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.LONG_PRESS)
                                         .copy(cornerSymbolInput = true, crossFlickInput = false, letterLongPressMenu = false)
@@ -134,6 +134,30 @@ internal fun InputExperienceSettings(
                             )
                         }
                     }
+                }
+            }
+            HorizontalDivider()
+            run {
+                val hints = com.kingzcheung.xime.ui.keyboard.rememberSwipeHintsEnabled()
+                Row(
+                    Modifier
+                        .settingsSearchAnchor("显示按键扩展角标", bleed = 16.dp, bleedVertical = 6.dp)
+                        .settingsSearchAnchor("上方角标提示", bleed = 16.dp, bleedVertical = 6.dp)
+                        .fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("显示按键扩展角标", style = MaterialTheme.typography.titleSmall)
+                        Text("打开时仅在键帽角落显示第一个扩展字符", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(
+                        checked = hints.up,
+                        modifier = Modifier.testTag("show-extension-corner-hint"),
+                        onCheckedChange = { on ->
+                            SettingsPreferences.setSwipeUpHintsEnabled(context, on)
+                            SettingsPreferences.setSwipeDownHintsEnabled(context, false)
+                        },
+                    )
                 }
             }
             HorizontalDivider()
@@ -169,8 +193,6 @@ internal fun InputExperienceSettings(
                         settings = settings.copy(flickDirectionFix = it); settings.save(context)
                     })
             }
-            HorizontalDivider()
-            CornerHintVisibilitySettings()
             }
             if (InputExperiencePart.DELETE in parts) {
             // 删除键的几种行为放一组（11-01，B站评论找「删除跳过候选」找不到）：原来分在「角标与长按」和「智能联想」两页。
@@ -446,13 +468,6 @@ internal fun InputExperienceSettings(
             }
             }
             if (InputExperiencePart.KEY_TEXT in parts) {
-            divider()
-            Column(Modifier.settingsSearchAnchor("按键字号", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("按键字号：${(settings.keyTextScale * 100).toInt()}%")
-                Text("a b c  A B C  拼音", fontSize = (16f * settings.keyTextScale).sp)
-                Slider(value = settings.keyTextScale, onValueChange = { settings = settings.copy(keyTextScale = it) },
-                    onValueChangeFinished = { settings.save(context) }, valueRange = 0.8f..1.6f, steps = 15)
-            }
             divider()
             // 原「字母键显示大写」「中文键盘字母显示大写」两个互锁开关合成三选一（11-01），存的值不变，见 KeyLabelCaseChoice。
             Column(Modifier.settingsSearchAnchor("键帽字母大小写", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

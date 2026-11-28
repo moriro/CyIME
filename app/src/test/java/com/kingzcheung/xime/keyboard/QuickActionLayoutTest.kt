@@ -17,18 +17,18 @@ class QuickActionLayoutTest {
     @Test fun eachEntryLivesInOnePlaceAndSettingsCannotBeRemoved() {
         val layout = QuickActionLayout.normalize(listOf("emoji", "emoji", "glass"), listOf("glass", "ocr"))
         assertEquals(listOf("emoji", "glass"), layout.toolbar)
-        assertEquals(listOf("ocr", "settings"), layout.menu)
+        assertEquals(listOf("ocr", "settings", "arrange"), layout.menu)
     }
 
     @Test fun draggingAcrossDividersMovesBetweenToolbarMenuAndUnused() {
         val start = QuickActionLayout(listOf("emoji", "voice"), listOf("settings", "sound"))
         val order = start.editorOrder(listOf("emoji", "voice", "settings", "sound", "glass", "ocr"))
         assertEquals(listOf("emoji", "voice", "#menu", "settings", "sound", "#unused", "glass", "ocr"), order)
-        // voice down into the menu, glass up onto the toolbar, settings dropped into unused.
-        val edited = listOf("emoji", "glass", "#menu", "voice", "sound", "#unused", "settings", "ocr")
+        // voice down into the menu, glass up onto the toolbar, settings and arrange dropped into unused.
+        val edited = listOf("emoji", "glass", "#menu", "voice", "sound", "#unused", "settings", "arrange", "ocr")
         val layout = QuickActionLayout.fromEditorOrder(edited)
         assertEquals(listOf("emoji", "glass"), layout.toolbar)
-        assertEquals(listOf("voice", "sound", "settings"), layout.menu)
+        assertEquals(listOf("voice", "sound", "settings", "arrange"), layout.menu)
         assertTrue("unused entries are not stored", "ocr" !in layout.toolbar + layout.menu)
     }
 

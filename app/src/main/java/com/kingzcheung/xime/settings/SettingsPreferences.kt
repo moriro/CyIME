@@ -585,6 +585,13 @@ object SettingsPreferences {
     fun setPreeditTextScale(context: Context, scale: Float) {
         getPrefs(context).edit().putFloat(KEY_PREEDIT_TEXT_SCALE, normalizePreeditTextScale(scale)).apply()
     }
+    /** 键盘字体选择："system" | "sans" | "serif" | "monospace" | "custom:<filename>" */
+    const val KEY_KEYBOARD_FONT_CHOICE = "keyboard_font_choice"
+    fun getKeyboardFontChoice(context: Context): String =
+        getPrefs(context).getString(KEY_KEYBOARD_FONT_CHOICE, "system").orEmpty().ifBlank { "system" }
+    fun setKeyboardFontChoice(context: Context, choice: String) {
+        getPrefs(context).edit().putString(KEY_KEYBOARD_FONT_CHOICE, choice.ifBlank { "system" }).apply()
+    }
     /** 「拼音显示声调」（用户 11-20）：气泡／小签里的拼音按首选的读音标调，只改显示。新键，默认关（拼音显示默认照原样）。 */
     const val KEY_PREEDIT_TONES = "preedit_tones"
     fun preeditTones(context: Context) = getPrefs(context).getBoolean(KEY_PREEDIT_TONES, false)

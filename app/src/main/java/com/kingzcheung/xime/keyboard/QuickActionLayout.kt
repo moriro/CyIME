@@ -13,14 +13,19 @@ data class QuickActionLayout(val toolbar: List<String>, val menu: List<String>) 
         const val MENU_DIVIDER = "#menu"
         const val UNUSED_DIVIDER = "#unused"
         val PINNED = ToolbarButton.SETTINGS.id
+        /** “设置”与“排列”必须保留在工具栏或菜单中，不能被移到“不使用”。 */
+        val PINNED_IDS = listOf(ToolbarButton.SETTINGS.id, ToolbarButton.ARRANGE.id)
         /** 2026-10-31 起默认在菜单里的开关；已保存的菜单由 SettingsPreferences 插入一次。 */
         val MENU_TOGGLES_1031 = listOf(ToolbarButton.FLOATING, ToolbarButton.TRADITIONAL)
 
         fun normalize(toolbar: List<String>, menu: List<String>): QuickActionLayout {
             // 旧版“固定内容”并入剪贴板：工具栏和菜单都按同一规则改写。
             val bar = ToolbarButton.normalizeIds(toolbar.filter { !it.startsWith("#") })
-            val rest = ToolbarButton.normalizeIds(menu.filter { !it.startsWith("#") }).filter { it !in bar }
-            return QuickActionLayout(bar, if (PINNED in bar || PINNED in rest) rest else rest + PINNED)
+            val rest = ToolbarButton.normalizeIds(menu.filter { !it.startsWith("#") }).filter { it !in bar }.toMutableList()
+            for (pinnedId in PINNED_IDS) {
+                if (pinnedId !in bar && pinnedId !in rest) rest.add(pinnedId)
+            }
+            return QuickActionLayout(bar, rest)
         }
 
         /** 未保存过菜单时使用默认菜单，但不重复已放在工具栏上的入口；布局手势开关放在“排列”之前。 */

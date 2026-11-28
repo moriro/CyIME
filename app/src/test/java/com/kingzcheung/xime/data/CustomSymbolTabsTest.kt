@@ -138,5 +138,7 @@ class CustomSymbolTabsTest {
         assertTrue("英文搜索 smile 应匹配到笑脸", EmojiSearchIndex.search("smile").any { it == "😀" || it == "😊" || it == "😄" })
         assertTrue("短码搜索 :joy: 应匹配到 😂", "😂" in EmojiSearchIndex.search(":joy:"))
         assertTrue("十六进制码位 1f600 应匹配到 😀", "😀" in EmojiSearchIndex.search("1f600"))
+        assertTrue("Unicode 转义 \\u{1F600} 应匹配到 😀", "😀" in EmojiSearchIndex.search("\\u{1F600}"))
+        assertTrue("直接输入 Emoji 😀 应精确匹配到 😀", "😀" in EmojiSearchIndex.search("😀"))
     }
 }

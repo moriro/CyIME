@@ -145,9 +145,6 @@ private fun LayoutDisplayPage(
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     SettingsItem(Icons.TwoTone.Gesture, LayoutInputCategory.Glide.title, LayoutInputCategory.Glide.description,
                         onClick = { onOpenLayout(LayoutInputCategory.Glide.route) }, showArrow = true)
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    SettingsItem(Icons.TwoTone.Lightbulb, "更多手势", "删除键、空格光标、边缘手势与按键技巧",
-                        onClick = { openPage("gestures") }, showArrow = true)
                 })
             }
             if (page == null) item {
@@ -432,67 +429,13 @@ private fun LayoutDisplayPage(
                                     }
                                 }
                             }
-                            var preeditScale by remember { mutableStateOf(SettingsPreferences.preeditTextScale(context)) }
-                            Column(
-                                modifier = Modifier
-                                    .settingsSearchAnchor("拼音大小", bleed = 16.dp, bleedVertical = 6.dp)
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                            ) {
-                                Text(
-                                    text = "拼音大小：${kotlin.math.round(preeditScale * 100).toInt()}%",
-                                    style = MaterialTheme.typography.titleSmall,
-                                )
-                                Text(
-                                    text = "调整小标签、方块、整行与气泡中的拼音字号",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Slider(
-                                    value = preeditScale,
-                                    onValueChange = { preeditScale = SettingsPreferences.normalizePreeditTextScale(it) },
-                                    onValueChangeFinished = { SettingsPreferences.setPreeditTextScale(context, preeditScale) },
-                                    valueRange = 0.75f..1.4f,
-                                    steps = 12,
-                                    modifier = Modifier.testTag("preedit-text-scale-slider"),
-                                )
-                            }
+                            // 拼音字号与拼音气泡不透明度已统一归入「主题与外观 › 字体与字号 / 透明度」
                             // 贴边拼音显示纠正读音（#586，默认开 = 原来的样子）：只在小标签、方块、整行时显示，气泡本来就照打的字母。
                             if (preeditStyle != SettingsPreferences.PREEDIT_STYLE_BUBBLE) {
                                 var lineCorrected by remember { mutableStateOf(SettingsPreferences.preeditLineCorrected(context)) }
                                 SettingsToggleItem(Icons.TwoTone.Spellcheck, "拼音显示改正后的读音",
                                     "首选是纠错来的词时，拼音换成改正后的读音，改动的字母标红。关掉时照打的字母显示",
                                     lineCorrected, { lineCorrected = it; SettingsPreferences.setPreeditLineCorrected(context, it) })
-                            }
-                            // 拼音气泡底色可调透明（用户 11-01「我就喜欢透明度」）；点开的编辑条用同一个值（11-16）。只在键盘上方会浮出气泡时显示。
-                            val bubblePrefs = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences()
-                            // 选「显示在输入框」时没有气泡；页面上的选择先于键盘偏好刷新，所以也看本页的选择。
-                            if (inputTextLocation == SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR &&
-                                bubblePrefs.preeditStyle == SettingsPreferences.PREEDIT_STYLE_BUBBLE && bubblePrefs.showCodeInCandidateBar) {
-                                var bubbleOpacity by remember(bubblePrefs.preeditBubbleOpacity) { mutableStateOf(bubblePrefs.preeditBubbleOpacity) }
-                                Column(
-                                    modifier = Modifier.settingsSearchAnchor("拼音气泡不透明度")
-                                        .fillMaxWidth()
-                                        .padding(16.dp)
-                                ) {
-                                    Text(
-                                        text = "拼音气泡不透明度：${kotlin.math.round(bubbleOpacity * 100).toInt()}%",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        text = "调低更透明",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Slider(
-                                        value = bubbleOpacity,
-                                        onValueChange = { bubbleOpacity = SettingsPreferences.normalizePreeditBubbleOpacity(it) },
-                                        onValueChangeFinished = { SettingsPreferences.setPreeditBubbleOpacity(context, bubbleOpacity) },
-                                        valueRange = 0.2f..1f,
-                                        steps = 15
-                                    )
-                                }
                             }
                             // 拼音标调（用户 11-20「能不能在拼音上显示声调」）：只改气泡／小签里的显示，默认关。
                             var preeditTones by remember { mutableStateOf(SettingsPreferences.preeditTones(context)) }
@@ -511,92 +454,6 @@ private fun LayoutDisplayPage(
             }
             if (page == "candidates") item {
                 SettingsSection(title = "候选样式", content = {
-                    val candidateTextSizePref = SettingsPreferences.getCandidateTextSize(context)
-                    var candidateTextSize by remember(candidateTextSizePref) {
-                        mutableStateOf(candidateTextSizePref.toFloat())
-                    }
-
-                    Column(
-                        modifier = Modifier.settingsSearchAnchor("候选字大小").padding(16.dp)
-                    ) {
-                        // 当前字号、默认位置和恢复默认（用户 11-22：「没有任何刻度，我甚至都不知道原来默认在哪里」）。
-                        val defaultSp = SettingsPreferences.DEFAULT_CANDIDATE_TEXT_SIZE
-                        val shownSp = kotlin.math.round(candidateTextSize).toInt()
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "候选字大小",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = "$shownSp sp",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.testTag("candidate-text-size-value")
-                            )
-                            if (shownSp == defaultSp) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "默认",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(modifier = Modifier.weight(1f))
-                            TextButton(
-                                onClick = {
-                                    candidateTextSize = defaultSp.toFloat()
-                                    SettingsPreferences.setCandidateTextSize(context, defaultSp)
-                                },
-                                enabled = shownSp != defaultSp,
-                                modifier = Modifier.testTag("candidate-text-size-reset")
-                            ) { Text("恢复默认") }
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        CandidateTextSizeCard(
-                            candidateTextSize = candidateTextSize,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Slider(
-                            value = candidateTextSize,
-                            onValueChange = { candidateTextSize = it },
-                            onValueChangeFinished = {
-                                SettingsPreferences.setCandidateTextSize(context, kotlin.math.round(candidateTextSize).toInt())
-                            },
-                            // 上限 22 → 44（用户 11-22）；超过 22 时候选栏跟着变高，默认 19 不变。
-                            valueRange = com.kingzcheung.xime.ui.keyboard.CANDIDATE_TEXT_SIZE_MIN_SP.toFloat()..
-                                com.kingzcheung.xime.ui.keyboard.CANDIDATE_TEXT_SIZE_MAX_SP.toFloat(),
-                            steps = com.kingzcheung.xime.ui.keyboard.CANDIDATE_TEXT_SIZE_MAX_SP -
-                                com.kingzcheung.xime.ui.keyboard.CANDIDATE_TEXT_SIZE_MIN_SP - 1
-                        )
-                        SliderScaleMarks(
-                            range = com.kingzcheung.xime.ui.keyboard.CANDIDATE_TEXT_SIZE_MIN_SP.toFloat()..
-                                com.kingzcheung.xime.ui.keyboard.CANDIDATE_TEXT_SIZE_MAX_SP.toFloat(),
-                            marks = listOf(
-                                SliderMark(com.kingzcheung.xime.ui.keyboard.CANDIDATE_TEXT_SIZE_MIN_SP.toFloat(), "12"),
-                                SliderMark(defaultSp.toFloat(), "$defaultSp", "默认"),
-                                SliderMark(com.kingzcheung.xime.ui.keyboard.CANDIDATE_TEXT_SIZE_FIT_SP.toFloat(), "22"),
-                                SliderMark(33f, "33"),
-                                SliderMark(com.kingzcheung.xime.ui.keyboard.CANDIDATE_TEXT_SIZE_MAX_SP.toFloat(), "44"),
-                            ),
-                            highlight = defaultSp.toFloat(),
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "超过 22 时候选栏会变高",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-
                     var wideCandidateSpacing by remember {
                         mutableStateOf(SettingsPreferences.isWideCandidateSpacing(context))
                     }
@@ -982,39 +839,6 @@ internal fun KeyboardAppearanceSettings() {
                             PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.DOUBLE_PINYIN_KEY_HINTS)
                         }
                         Switch(checked = keyPrefs.doublePinyinKeyHints, onCheckedChange = null)
-                    }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    // 角标不透明度（GitHub #7 #60）：乘在原来的淡化上，100% 就是原样；开了玻璃也起作用。
-                    var cornerOpacity by remember(keyPrefs.cornerHintOpacity) { mutableStateOf(keyPrefs.cornerHintOpacity) }
-                    Column(
-                        modifier = Modifier.settingsSearchAnchor("角标不透明度")
-                            .fillMaxWidth()
-                            .padding(16.dp)
-                    ) {
-                        Text(
-                            text = "角标不透明度：${kotlin.math.round(cornerOpacity * 100).toInt()}%",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Slider(
-                            value = cornerOpacity,
-                            onValueChange = { cornerOpacity = com.kingzcheung.xime.ui.keyboard.normalizeCornerHintOpacity(it) },
-                            onValueChangeFinished = {
-                                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
-                                    .copy(cornerHintOpacity = cornerOpacity).save(context)
-                            },
-                            valueRange = 0.1f..1f,
-                            steps = 17,
-                            modifier = Modifier.testTag("corner-hint-opacity")
-                        )
-                        // 图例：上面三个开关和这里的不透明度一起实时变化；怎么输入角标在「按键与手势」。
-                        KeyFaceHintsLegend(keyPrefs.swipeUpHints, keyPrefs.swipeDownHints, keyPrefs.doublePinyinKeyHints, cornerOpacity)
-                        SettingsNote("角标的输入方式见「键盘手势 › 按键角标的符号和数字」",
-                            jumps = listOf("键盘手势 › 按键角标的符号和数字"))
                     }
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 16.dp),

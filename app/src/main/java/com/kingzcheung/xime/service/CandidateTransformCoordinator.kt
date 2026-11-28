@@ -124,9 +124,54 @@ internal class CandidateTransformCoordinator(private val service: XimeInputMetho
         if (asciiMode) return null
         if (isT9Schema(service.uiState.value.currentSchemaId)) return null
         val transformed = transformByPlugin(inputText, preedit, engineCandidates, asciiMode)
+        val withHot = withHotstrings(transformed, inputText, preedit, engineCandidates, firstPage)
         val state = service.uiState.value
-        return glideAlternatives.inject(withContacts(transformed, inputText, preedit, engineCandidates, firstPage),
+        return glideAlternatives.inject(withContacts(withHot, inputText, preedit, engineCandidates, firstPage),
             inputText, engineCandidates, firstPage, state.currentSchemaId, state.inputSessionId)
+    }
+
+    /**
+     * Lua 热字串候选注入：匹配编码（如 `now`、`sj`、`sigma`、`rand4`）或首选词（如 `现在`）时，
+     * 把动态生成的候选插在首选之后（无引擎候选时排在最前），点击后直接上屏热字串内容。
+     */
+    private fun withHotstrings(
+        transformed: CandidateTransformResult?,
+        inputText: String,
+        preedit: String,
+        engineCandidates: List<RimeCandidate>,
+        firstPage: Boolean,
+    ): CandidateTransformResult? {
+        if (!firstPage || service.isSecretEditor()) return transformed
+        val base = transformed?.candidates ?: engineCandidates
+        val primaryText = base.firstOrNull()?.text.orEmpty()
+        val code = inputText.ifEmpty { preedit.replace("'", "").replace(" ", "") }
+        val hotItems = com.kingzcheung.xime.settings.LuaHotstrings.evaluate(
+            context = service,
+            code = code,
+            primaryCandidate = primaryText,
+            before = "",
+        )
+        if (hotItems.isEmpty()) return transformed
+        val existingTexts = base.map { it.text }.toHashSet()
+        val fresh = hotItems.filter { it.text !in existingTexts }
+        if (fresh.isEmpty()) return transformed
+        val baseActions = transformed?.actions ?: base.indices.map { CandidateAction.engine(it) }
+        val insertAt = if (base.isEmpty()) 0 else 1
+        val outCands = ArrayList<RimeCandidate>(base.size + fresh.size)
+        val outActions = ArrayList<CandidateAction>(base.size + fresh.size)
+        for (i in 0 until insertAt) {
+            outCands.add(base[i])
+            outActions.add(baseActions[i])
+        }
+        for (item in fresh) {
+            outCands.add(RimeCandidate(item.text, item.comment))
+            outActions.add(CandidateAction.plugin(item.text))
+        }
+        for (i in insertAt until base.size) {
+            outCands.add(base[i])
+            outActions.add(baseActions[i])
+        }
+        return CandidateTransformResult(outCands, outActions)
     }
 
     /** 中文滑行这一笔的备选，见 [GlideAlternatives]。 */
@@ -234,9 +279,17 @@ internal class CandidateTransformCoordinator(private val service: XimeInputMetho
         val contacts = contactItems(result.inputText, result.preeditText, !result.hasPrevPage, t9 = true).map {
             T9CandidateInjection(null, PluginCandidateSnapshot(it.text, it.comment), contactName = it.isName)
         }
+        val hotstrings = if (!result.hasPrevPage && !service.isSecretEditor()) {
+            com.kingzcheung.xime.settings.LuaHotstrings.evaluate(
+                context = service,
+                code = result.inputText,
+                primaryCandidate = result.candidates.firstOrNull()?.text.orEmpty(),
+                before = "",
+            ).map { T9CandidateInjection(0, PluginCandidateSnapshot(it.text, it.comment)) }
+        } else emptyList()
         val plugin = transformForT9ByPlugin(result)
-        if (contacts.isEmpty() && glide.isEmpty()) return plugin
-        return glide + plugin.orEmpty() + contacts
+        if (contacts.isEmpty() && glide.isEmpty() && hotstrings.isEmpty()) return plugin
+        return glide + hotstrings + plugin.orEmpty() + contacts
     }
 
     /** 九键滑行这一笔的备选，见 [T9GlideAlternatives]。 */
