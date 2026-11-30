@@ -18,34 +18,32 @@ internal fun normalizeHandwritingPause(value: Float): Float =
     ((value.takeIf { it.isFinite() } ?: 0.5f).coerceIn(0.1f, 2.5f) * 10).roundToInt() / 10f
 
 internal fun normalizeCursorHoldSeconds(value: Float): Float =
-    ((value.takeIf { it.isFinite() } ?: 0.2f).coerceIn(0.1f, 1f) * 10).roundToInt() / 10f
+    ((value.takeIf { it.isFinite() } ?: 0.2f).coerceIn(0.05f, 1f) * 100).roundToInt() / 100f
 
 /** 移光标时从中间滑到边缘走几行：0.5–3 行，每档 0.25 行，默认 1 行。 */
 internal fun normalizeCursorSwipeLines(value: Float): Float =
     ((value.takeIf { it.isFinite() } ?: 1f).coerceIn(0.5f, 3f) * 4).roundToInt() / 4f
 
-/** 长按语言键打开语言列表的等待时间：0.05–1 秒，每档 0.05 秒，默认 0.15 秒。 */
+/** 长按语言键打开语言列表的等待时间：50ms–1000ms，每档 10ms，默认 150ms。 */
 internal fun normalizeLanguageMenuHoldSeconds(value: Float): Float =
-    ((value.takeIf { it.isFinite() } ?: 0.15f).coerceIn(0.05f, 1f) * 20).roundToInt() / 20f
+    ((value.takeIf { it.isFinite() } ?: 0.15f).coerceIn(0.05f, 1f) * 100).roundToInt() / 100f
 
 /**
- * 26 键符号键点按的时限：0.1–2 秒，每档 0.1 秒，默认 1 秒；不拖动且在时限内松手才打开符号。
- * 最短原来 0.3 秒，#362 要两手同时按 !@# 和字母当 Ctrl 组合键，放到 0.1 秒；默认不变。
+ * 26 键符号键变 Ctrl 的时长：50ms–2000ms，每档 10ms，默认 1000ms。
  */
 internal fun normalizeSymbolKeyHoldSeconds(value: Float): Float =
-    ((value.takeIf { it.isFinite() } ?: 1f).coerceIn(0.1f, 2f) * 10).roundToInt() / 10f
+    ((value.takeIf { it.isFinite() } ?: 1f).coerceIn(0.05f, 2f) * 100).roundToInt() / 100f
 
 /**
- * 「长按输入」角标时按住多久输入：0.1–1 秒，每档 0.05 秒，默认 0.5 秒（用户 11-15 定；原来 0.3 秒，11-08 起可调）。
+ * 「长按输入」角标时按住多久输入：50ms–1000ms，每档 10ms，默认 500ms。
  * 26/14/17/18 键、九键（含拂动时的数字）、笔画和自定义布局共用这一个时长。
  */
 internal fun normalizeSymbolLongPressSeconds(value: Float): Float =
-    ((value.takeIf { it.isFinite() } ?: 0.5f).coerceIn(0.1f, 1f) * 20).roundToInt() / 20f
+    ((value.takeIf { it.isFinite() } ?: 0.5f).coerceIn(0.05f, 1f) * 100).roundToInt() / 100f
 
-/** 九键「下一项」拖到候选算拖动选词的距离：键盘区宽或高的 20%–80%，每档 10%，默认 50%（用户 10-25 定的一半）。 */
-/** 角标不透明度：10%~100%，按 5% 一档；读坏了当 100%（原样）。 */
+/** 角标不透明度：0%~100%，按 5% 一档；读坏了当 100%（原样）。 */
 internal fun normalizeCornerHintOpacity(value: Float): Float =
-    if (!value.isFinite()) 1f else (kotlin.math.round(value.coerceIn(0.1f, 1f) * 20f) / 20f)
+    if (!value.isFinite()) 1f else (kotlin.math.round(value.coerceIn(0f, 1f) * 20f) / 20f)
 
 /** 删除键上下滑清空、撤回的距离：原来 80dp 的 70%–120%，每档 10%，默认 100%（11-05 别人提的需求，范围只够微调）。 */
 internal fun normalizeClearSwipePercent(value: Float): Float =
@@ -222,6 +220,10 @@ data class KeyboardInputPreferences(
     val reverseSymbolSwipe: Boolean = false,
     /** 十字拂动输入（四向拂动，类似日语假名圆盘）；默认关（上下拂动输入）。 */
     val crossFlickInput: Boolean = false,
+    /** 米字拂动输入（八向拂动，从 9 点钟方向顺时针排列）。 */
+    val octaFlickInput: Boolean = false,
+    /** 米字拂动时在按键上方显示八向轮盘；默认开。 */
+    val octaFlickDisc: Boolean = true,
     /** 拂动方向修正（flag 项）：按角标所在位置定向，上角标上拂、下角标下拂。 */
     val flickDirectionFix: Boolean = false,
     /** 拼音小标签/整行/气泡字号缩放比例（默认 1.0）。 */
@@ -427,6 +429,8 @@ data class KeyboardInputPreferences(
         const val HIDE_FUNCTION_KEY_HINTS_KEY = "hide_function_key_hints"
         const val FLICK_DIRECTION_FIX_KEY = "flick_direction_fix"
         const val CROSS_FLICK_INPUT_KEY = "cross_flick_input"
+        const val OCTA_FLICK_INPUT_KEY = "octa_flick_input"
+        const val OCTA_FLICK_DISC_KEY = "octa_flick_disc"
         internal val watchedKeys: Set<String> by lazy {
             setOf(CORNER_SYMBOL_INPUT_KEY, KeyEffectPreferences.GLOW, KeyEffectPreferences.ANIMATION, SettingsPreferences.KEY_SHOW_PRESS_BUBBLE,
                 SettingsPreferences.KEY_SHOW_PREEDIT_PREVIEW, SettingsPreferences.KEY_CANDIDATE_SWIPE_EXPAND, SettingsPreferences.KEY_SENTENCE_DRAG_EDIT, SettingsPreferences.KEY_INLINE_PREEDIT_PREVIEW, SettingsPreferences.KEY_PREEDIT_STYLE, SettingsPreferences.KEY_PREEDIT_ALIGN, SettingsPreferences.KEY_INPUT_TEXT_LOCATION,
@@ -436,7 +440,7 @@ data class KeyboardInputPreferences(
                 SettingsPreferences.KEY_SPLIT_KEYBOARD, SettingsPreferences.KEY_SPLIT_RIGHT_G, SettingsPreferences.KEY_FILL_KEYBOARD_BLANK, SettingsPreferences.KEY_WIDE_KEYS, SettingsPreferences.KEY_EVEN_MERGED_KEYS, SettingsPreferences.KEY_NUMBER_ROW, SettingsPreferences.KEY_NUMBER_ROW_FULL_HEIGHT, SettingsPreferences.KEY_NUMBER_PAD_TOP_789, SettingsPreferences.KEY_SPLIT_GAP_PORTRAIT, SettingsPreferences.KEY_SPLIT_GAP_LANDSCAPE, CHINESE_GLIDE_KEY, DELETE_CHINESE_GLIDE_CHARACTER_KEY, com.kingzcheung.xime.glide.ExternalGlideEncodings.KEY, GLIDE_PREVIEW_KEY, ENGLISH_AUTO_SPACE_KEY, ENGLISH_PUNCTUATION_SPACE_KEY, EMAIL_SUFFIXES_KEY, ADDRESS_FIELDS_ENGLISH_KEY, SYMBOL_NAMES_KEY, GREEK_LETTERS_KEY, CYLM_LONG_ALTERNATIVE_KEY,
                 "space_hold_action", "cursor_gesture_mode", "cursor_hold_seconds", "neighbor_correction", com.kingzcheung.xime.settings.SpellingPatches.DOUBLE_PINYIN_CORRECTION_KEY, MIXED_INPUT_KEY, RARE_CHARACTERS_KEY, TRADITIONAL_OUTPUT_KEY, CANDIDATE_EMOJI_KEY, DATETIME_CANDIDATES_KEY, "symbol_input_mode", "symbol_long_press_seconds", "symbol_long_press_seconds_v2", "cursor_step_dp", "cursor_swipe_lines", "cursor_step_haptic", "cursor_step_sound", "key_text_scale", CORNER_HINT_OPACITY_KEY, HIDE_FUNCTION_KEY_HINTS_KEY, UPPERCASE_KEY_LABELS_KEY, CHINESE_UPPERCASE_KEY_LABELS_KEY, "fixed_symbols",
                 JAPANESE_KANJI_KEY, KOREAN_HANJA_KEY, CANTONESE_CHARACTERS_KEY,
-                "fourteen_letter_swipe", "fourteen_letter_swipe_dp", SYMBOL_SWIPE_DP_KEY, "reverse_symbol_swipe", FLICK_DIRECTION_FIX_KEY, CROSS_FLICK_INPUT_KEY, CLEAR_ALL_WHILE_COMPOSING_KEY, CLEAR_BEFORE_CURSOR_ONLY_KEY, SWIPE_DISTANCE_DELETE_KEY, com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.KEY, REVERSE_DELETE_SWIPE_KEY, CLEAR_SWIPE_PERCENT_KEY, JAPANESE_LONG_VOWEL_KEY, "syllable_split_key", "shift_syllable_split", SHIFT_TAP_LOCKS_KEY, "kana_direction_hints", "flick_direction_disc", "flick_direction_disc_v2",
+                "fourteen_letter_swipe", "fourteen_letter_swipe_dp", SYMBOL_SWIPE_DP_KEY, "reverse_symbol_swipe", FLICK_DIRECTION_FIX_KEY, CROSS_FLICK_INPUT_KEY, OCTA_FLICK_INPUT_KEY, OCTA_FLICK_DISC_KEY, CLEAR_ALL_WHILE_COMPOSING_KEY, CLEAR_BEFORE_CURSOR_ONLY_KEY, SWIPE_DISTANCE_DELETE_KEY, com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.KEY, REVERSE_DELETE_SWIPE_KEY, CLEAR_SWIPE_PERCENT_KEY, JAPANESE_LONG_VOWEL_KEY, "syllable_split_key", "shift_syllable_split", SHIFT_TAP_LOCKS_KEY, "kana_direction_hints", "flick_direction_disc", "flick_direction_disc_v2",
                 "glide_typing", "glide_typing_v2", "letter_long_press_menu", "t9_flick_letters", "t9_glide_typing", "language_key_hold_seconds", "language_key_hold_seconds_v2", LANGUAGE_KEY_IME_PICKER_KEY, "symbol_key_hold_seconds", "t9_candidate_drag_percent", T9_MERGE_ZERO_ENTER_KEY, STROKE_MERGE_ZERO_ENTER_KEY, T9_SPACE_UP_ZERO_KEY,
                 SettingsPreferences.KEY_HANDWRITING_WUBI_HINTS, "qwerty_stagger_mode", "qwerty_stagger_custom", "qwerty_comma_key", "qwerty_period_key", "qwerty_period_key_v2", "bottom_punctuation_swipe_up_v3", SWAP_MODE_KEYS_KEY, com.kingzcheung.xime.service.ENGLISH_SENTENCE_CAPS,
                 DOUBLE_PINYIN_KEY_HINTS_KEY, DOUBLE_PINYIN_KEY_HINTS_WITH_CORNERS_KEY, DOUBLE_PINYIN_SEMICOLON_ON_SHIFT_KEY,
@@ -559,6 +563,8 @@ data class KeyboardInputPreferences(
                         prefs.getFloat("symbol_long_press_seconds", 0.3f).let { if (it == 0.3f) 0.5f else it })),
                 reverseSymbolSwipe = prefs.getBoolean("reverse_symbol_swipe", false),
                 crossFlickInput = prefs.getBoolean(CROSS_FLICK_INPUT_KEY, false),
+                octaFlickInput = prefs.getBoolean(OCTA_FLICK_INPUT_KEY, false),
+                octaFlickDisc = prefs.getBoolean(OCTA_FLICK_DISC_KEY, true),
                 flickDirectionFix = prefs.getBoolean(FLICK_DIRECTION_FIX_KEY, false),
                 preeditTextScale = SettingsPreferences.preeditTextScale(context),
                 clearAllWhileComposing = prefs.getBoolean(CLEAR_ALL_WHILE_COMPOSING_KEY, false),
@@ -639,6 +645,8 @@ data class KeyboardInputPreferences(
             .putFloat("symbol_long_press_seconds_v2", normalizeSymbolLongPressSeconds(symbolLongPressSeconds))
             .putBoolean("reverse_symbol_swipe", reverseSymbolSwipe)
             .putBoolean(CROSS_FLICK_INPUT_KEY, crossFlickInput)
+            .putBoolean(OCTA_FLICK_INPUT_KEY, octaFlickInput)
+            .putBoolean(OCTA_FLICK_DISC_KEY, octaFlickDisc)
             .putBoolean(FLICK_DIRECTION_FIX_KEY, flickDirectionFix)
             .putBoolean(CLEAR_ALL_WHILE_COMPOSING_KEY, clearAllWhileComposing)
             .putBoolean(CLEAR_BEFORE_CURSOR_ONLY_KEY, clearBeforeCursorOnly)

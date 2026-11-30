@@ -328,10 +328,10 @@ fun LanguageSettingsContent(
                     item(key = "schema-and-config") {
                         SettingsSection(title = "方案与配置") {
                             SettingsItem(
-                                Icons.TwoTone.Download,
-                                "导入方案",
-                                "选 Rime 方案文件或压缩包导入",
-                                onClick = onImportSchema,
+                                Icons.TwoTone.Inventory,
+                                "方案列表",
+                                "导入、启用、停用和排序输入方案",
+                                onClick = onOpenSchemaResources,
                                 showArrow = true,
                             )
                             HorizontalDivider()
@@ -358,14 +358,6 @@ fun LanguageSettingsContent(
                                         }
                                     }
                                 },
-                            )
-                            HorizontalDivider()
-                            SettingsItem(
-                                Icons.TwoTone.Inventory,
-                                "已安装的方案",
-                                "启用、停用和排序输入方案",
-                                onClick = onOpenSchemaResources,
-                                showArrow = true,
                             )
                             HorizontalDivider()
                             SettingsItem(
@@ -416,10 +408,6 @@ fun LanguageSettingsContent(
                                 )
                             }
                         }
-                    }
-
-                    item(key = "language-key-switch") {
-                        LanguageKeySwitchSettings(availableProfiles, orderedLanguages, profilesState.currentSchema)
                     }
 
                     val reportText = profilesState.deployReport?.takeIf { it.isNotBlank() } ?: message
@@ -593,7 +581,7 @@ fun LanguageSettingsContent(
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     Text(
-                                        "布局与方案",
+                                        selected?.let { "${it.profile.layout.displayName} - ${it.schemeLabel}" } ?: "布局与方案",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
@@ -648,8 +636,29 @@ fun LanguageSettingsContent(
                                 }
                             }
                         } else if (language == InputLanguage.ENGLISH) {
-                            item(key = "english-language-settings") {
-                                SettingsSection(title = "语言设置") {
+                            item(key = "english-layout-variant") {
+                                var variant by remember { mutableStateOf(SettingsPreferences.getEnglishLayoutVariant(context)) }
+                                SettingsSection(title = "布局与方案") {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        listOf("qwerty" to "QWERTY", "pc" to "PC").forEach { (id, label) ->
+                                            FilterChip(
+                                                selected = variant == id,
+                                                onClick = {
+                                                    variant = id
+                                                    SettingsPreferences.setEnglishLayoutVariant(context, id)
+                                                    if (id == "pc") {
+                                                        SettingsPreferences.setNumberRowEnabled(context, true)
+                                                    }
+                                                },
+                                                label = { Text(label) },
+                                                modifier = Modifier.weight(1f).testTag("english-layout:$id"),
+                                            )
+                                        }
+                                    }
+                                    HorizontalDivider()
                                     SettingsItem(
                                         Icons.TwoTone.Abc,
                                         "英文输入",
@@ -657,6 +666,79 @@ fun LanguageSettingsContent(
                                         onClick = onOpenEnglishInput,
                                         showArrow = true,
                                     )
+                                }
+                            }
+                        } else if (language == InputLanguage.JAPANESE) {
+                            item(key = "japanese-layout-settings") {
+                                var half12 by remember { mutableStateOf(SettingsPreferences.isJapaneseHalfWidthSpace(context, "12key")) }
+                                var swapStarHash by remember { mutableStateOf(SettingsPreferences.isJapaneseSwapStarHash(context)) }
+                                var halfQwerty by remember { mutableStateOf(SettingsPreferences.isJapaneseHalfWidthSpace(context, "qwerty")) }
+                                var halfGodan by remember { mutableStateOf(SettingsPreferences.isJapaneseHalfWidthSpace(context, "godan")) }
+                                var halfGojuon by remember { mutableStateOf(SettingsPreferences.isJapaneseHalfWidthSpace(context, "gojuon")) }
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    SettingsSection(title = "布局 - 12键假名") {
+                                        SettingsToggleItem(
+                                            icon = Icons.TwoTone.Translate,
+                                            title = "使用半角空格",
+                                            subtitle = "12键假名下按空格输入半角空格",
+                                            checked = half12,
+                                            onCheckedChange = {
+                                                half12 = it
+                                                SettingsPreferences.setJapaneseHalfWidthSpace(context, "12key", it)
+                                            },
+                                            searchKey = "12键假名使用半角空格",
+                                        )
+                                        HorizontalDivider()
+                                        SettingsToggleItem(
+                                            icon = Icons.TwoTone.ViewModule,
+                                            title = "*#互换",
+                                            subtitle = "交换 12键假名底排符号键位置",
+                                            checked = swapStarHash,
+                                            onCheckedChange = {
+                                                swapStarHash = it
+                                                SettingsPreferences.setJapaneseSwapStarHash(context, it)
+                                            },
+                                        )
+                                    }
+                                    SettingsSection(title = "布局 - 26键QWERTY") {
+                                        SettingsToggleItem(
+                                            icon = Icons.TwoTone.Translate,
+                                            title = "使用半角空格",
+                                            subtitle = "26键QWERTY 日语下按空格输入半角空格",
+                                            checked = halfQwerty,
+                                            onCheckedChange = {
+                                                halfQwerty = it
+                                                SettingsPreferences.setJapaneseHalfWidthSpace(context, "qwerty", it)
+                                            },
+                                            searchKey = "26键日语使用半角空格",
+                                        )
+                                    }
+                                    SettingsSection(title = "布局 - GODAN") {
+                                        SettingsToggleItem(
+                                            icon = Icons.TwoTone.Translate,
+                                            title = "使用半角空格",
+                                            subtitle = "GODAN 布局下按空格输入半角空格",
+                                            checked = halfGodan,
+                                            onCheckedChange = {
+                                                halfGodan = it
+                                                SettingsPreferences.setJapaneseHalfWidthSpace(context, "godan", it)
+                                            },
+                                            searchKey = "GODAN使用半角空格",
+                                        )
+                                    }
+                                    SettingsSection(title = "布局 - 五十音") {
+                                        SettingsToggleItem(
+                                            icon = Icons.TwoTone.Translate,
+                                            title = "使用半角空格",
+                                            subtitle = "五十音布局下按空格输入半角空格",
+                                            checked = halfGojuon,
+                                            onCheckedChange = {
+                                                halfGojuon = it
+                                                SettingsPreferences.setJapaneseHalfWidthSpace(context, "gojuon", it)
+                                            },
+                                            searchKey = "五十音使用半角空格",
+                                        )
+                                    }
                                 }
                             }
                         }

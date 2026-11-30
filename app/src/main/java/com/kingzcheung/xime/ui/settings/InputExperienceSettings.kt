@@ -71,7 +71,8 @@ internal fun InputExperienceSettings(
             divider()
             val glideActive = settings.glideTyping || settings.chineseGlideTyping
             val selectedMode = when {
-                glideActive || settings.symbolInputMode == com.kingzcheung.xime.ui.keyboard.SymbolInputMode.LONG_PRESS -> 2
+                glideActive || settings.symbolInputMode == com.kingzcheung.xime.ui.keyboard.SymbolInputMode.LONG_PRESS -> 3
+                settings.octaFlickInput -> 2
                 settings.crossFlickInput -> 1
                 else -> 0
             }
@@ -92,8 +93,9 @@ internal fun InputExperienceSettings(
                 )
                 val gestureOptions = listOf(
                     Triple(0, "上下拂动输入", "上下拂动输入角标，长按可弹出气泡"),
-                    Triple(1, "十字拂动输入", "同日语键盘，按左、上、右、下四向拂动并显示方向圆盘"),
-                    Triple(2, "长按气泡", "长按弹出角标与扩展符号气泡"),
+                    Triple(1, "十字拂动输入", "从 9 点钟方向顺时针（左、上、右、下）四向拂动并显示轮盘"),
+                    Triple(2, "米字拂动输入", "从 9 点钟方向顺时针（左、左上、上、右上、右、右下、下、左下）八向拂动"),
+                    Triple(3, "长按气泡", "长按弹出角标与扩展符号气泡"),
                 )
                 gestureOptions.forEach { (idx, label, desc) ->
                     Row(
@@ -106,6 +108,7 @@ internal fun InputExperienceSettings(
                                         .copy(
                                             cornerSymbolInput = true,
                                             crossFlickInput = false,
+                                            octaFlickInput = false,
                                             letterLongPressMenu = true,
                                             glideTyping = false,
                                             chineseGlideTyping = false,
@@ -115,14 +118,26 @@ internal fun InputExperienceSettings(
                                         .copy(
                                             cornerSymbolInput = true,
                                             crossFlickInput = true,
+                                            octaFlickInput = false,
                                             letterLongPressMenu = false,
                                             flickDirectionDisc = true,
                                             glideTyping = false,
                                             chineseGlideTyping = false,
                                         )
+                                    2 -> com.kingzcheung.xime.ui.keyboard.InputGestureLocks
+                                        .withSymbolInputMode(settings, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.SWIPE_UP)
+                                        .copy(
+                                            cornerSymbolInput = true,
+                                            crossFlickInput = false,
+                                            octaFlickInput = true,
+                                            letterLongPressMenu = false,
+                                            octaFlickDisc = true,
+                                            glideTyping = false,
+                                            chineseGlideTyping = false,
+                                        )
                                     else -> com.kingzcheung.xime.ui.keyboard.InputGestureLocks
                                         .withSymbolInputMode(settings, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.LONG_PRESS)
-                                        .copy(cornerSymbolInput = true, crossFlickInput = false, letterLongPressMenu = false)
+                                        .copy(cornerSymbolInput = true, crossFlickInput = false, octaFlickInput = false, letterLongPressMenu = false)
                                 }
                                 settings = next
                                 settings.save(context)
@@ -400,13 +415,19 @@ internal fun InputExperienceSettings(
             }
             if (InputExperiencePart.HANDWRITING in parts) {
             divider()
-            Column(Modifier.settingsSearchAnchor("手写停顿识别", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("手写停顿识别：${"%.1f".format(settings.handwritingPauseSeconds)} 秒")
-                Text("停笔这么久后开始识别", style = MaterialTheme.typography.bodySmall)
-                Slider(value = settings.handwritingPauseSeconds, modifier = Modifier.testTag("handwriting-pause-slider"),
-                    onValueChange = { settings = settings.copy(handwritingPauseSeconds = normalizeHandwritingPause(it)) },
-                    onValueChangeFinished = { settings.save(context) }, valueRange = 0.1f..2.5f, steps = 23)
-            }
+            NumericSliderRow(
+                title = "手写停顿识别",
+                subtitle = "停笔这么久后开始识别",
+                value = settings.handwritingPauseSeconds,
+                valueRange = 0.1f..2.5f,
+                step = 0.1f,
+                decimals = 1,
+                unit = "秒",
+                sliderTag = "handwriting-pause-slider",
+                onValueChange = { settings = settings.copy(handwritingPauseSeconds = normalizeHandwritingPause(it)) },
+                onValueChangeFinished = { settings.save(context) },
+                modifier = Modifier.settingsSearchAnchor("手写停顿识别", bleed = 16.dp, bleedVertical = 6.dp),
+            )
             Row(Modifier.settingsSearchAnchor("手写边写边识别", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("手写边写边识别", style = MaterialTheme.typography.titleSmall)

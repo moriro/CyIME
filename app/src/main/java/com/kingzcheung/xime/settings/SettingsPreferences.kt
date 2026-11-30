@@ -660,7 +660,7 @@ object SettingsPreferences {
      */
     const val DEFAULT_PREEDIT_BUBBLE_OPACITY = 0.8f
     fun normalizePreeditBubbleOpacity(value: Float): Float =
-        if (!value.isFinite()) DEFAULT_PREEDIT_BUBBLE_OPACITY else kotlin.math.round(value.coerceIn(0.2f, 1f) * 20f) / 20f
+        if (!value.isFinite()) DEFAULT_PREEDIT_BUBBLE_OPACITY else kotlin.math.round(value.coerceIn(0f, 1f) * 20f) / 20f
     fun preeditBubbleOpacity(context: Context) =
         normalizePreeditBubbleOpacity(getPrefs(context).getFloat(KEY_PREEDIT_BUBBLE_OPACITY, DEFAULT_PREEDIT_BUBBLE_OPACITY))
     fun setPreeditBubbleOpacity(context: Context, opacity: Float) =
@@ -1764,14 +1764,13 @@ object SettingsPreferences {
 
     fun getKeyboardOpacity(context: Context): Float {
         val landscape = context.resources.configuration.screenWidthDp > context.resources.configuration.screenHeightDp
-        // 横屏新装和竖屏一样固定、不透明（用户 10-31）。早先版本第一次横屏时写入了半透明悬浮（landscape_layout_v2），
-        // 写过的人保留原值；没写过的按这里的默认。
-        return getPrefs(context).getFloat(if (landscape) "keyboard_opacity_landscape" else KEY_KEYBOARD_OPACITY, 1f).coerceIn(0.3f, 1f)
+        return getPrefs(context).getFloat(if (landscape) "keyboard_opacity_landscape" else KEY_KEYBOARD_OPACITY, 1f).coerceIn(0f, 1f)
     }
 
     fun setKeyboardOpacity(context: Context, opacity: Float) {
         val landscape = context.resources.configuration.screenWidthDp > context.resources.configuration.screenHeightDp
-        getPrefs(context).edit().putFloat(if (landscape) "keyboard_opacity_landscape" else KEY_KEYBOARD_OPACITY, opacity.coerceIn(0.3f, 1f)).apply()
+        val snapped = kotlin.math.round(opacity.coerceIn(0f, 1f) * 20f) / 20f
+        getPrefs(context).edit().putFloat(if (landscape) "keyboard_opacity_landscape" else KEY_KEYBOARD_OPACITY, snapped).apply()
     }
 
     fun isFloatingMode(context: Context, isLandscape: Boolean = false): Boolean {
@@ -1953,6 +1952,33 @@ object SettingsPreferences {
 
     fun setClipboardSyncKeepPulling(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_CLIPBOARD_SYNC_KEEP_PULLING, enabled).apply()
+    }
+
+    // 日语各布局独立「使用半角空格」设置（12键假名 / 26键QWERTY / GODAN / 五十音）与 12 键 *# 互换。
+    private const val KEY_JA_HALF_WIDTH_SPACE_PREFIX = "japanese_half_width_space_"
+    private const val KEY_JA_SWAP_STAR_HASH = "japanese_12key_swap_star_hash"
+    private const val KEY_ENGLISH_LAYOUT_VARIANT = "english_layout_variant"
+
+    fun isJapaneseHalfWidthSpace(context: Context, layoutKey: String): Boolean =
+        getPrefs(context).getBoolean(KEY_JA_HALF_WIDTH_SPACE_PREFIX + layoutKey, false)
+
+    fun setJapaneseHalfWidthSpace(context: Context, layoutKey: String, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_JA_HALF_WIDTH_SPACE_PREFIX + layoutKey, enabled).apply()
+    }
+
+    fun isJapaneseSwapStarHash(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_JA_SWAP_STAR_HASH, false)
+
+    fun setJapaneseSwapStarHash(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_JA_SWAP_STAR_HASH, enabled).apply()
+    }
+
+    /** 英语布局变体："qwerty"（默认）或 "pc"。 */
+    fun getEnglishLayoutVariant(context: Context): String =
+        getPrefs(context).getString(KEY_ENGLISH_LAYOUT_VARIANT, "qwerty") ?: "qwerty"
+
+    fun setEnglishLayoutVariant(context: Context, variant: String) {
+        getPrefs(context).edit().putString(KEY_ENGLISH_LAYOUT_VARIANT, variant).apply()
     }
 }
 

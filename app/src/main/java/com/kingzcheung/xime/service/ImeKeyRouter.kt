@@ -2030,7 +2030,19 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                         }
                     } else {
                         withEditor {
-                            service.commitText(service.textCommit.keyboardLiteral(" "))
+                            val profile = state.inputProfile
+                            val spaceText = if (!state.isAsciiMode && profile.language == com.kingzcheung.xime.settings.InputLanguage.JAPANESE) {
+                                val layoutKey = when (profile.layout.id) {
+                                    "japanese_kana" -> "12key"
+                                    "godan" -> "godan"
+                                    "gojuon" -> "gojuon"
+                                    else -> "qwerty"
+                                }
+                                if (SettingsPreferences.isJapaneseHalfWidthSpace(service, layoutKey)) " " else "\u3000"
+                            } else {
+                                service.textCommit.keyboardLiteral(" ")
+                            }
+                            service.commitText(spaceText)
                         }
                     }
                 }
@@ -2051,12 +2063,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 "mode_change" -> {
                 }
                 "ime_switch" -> {
-                    // Preserve the existing immediate ASCII preview for the default behavior.
-                    // A configured cycle/pair may select another native language and cannot invert ASCII.
-                    val switchOptions = com.kingzcheung.xime.settings.LanguageSwitchPreferences.forRequest(
-                        com.kingzcheung.xime.settings.LanguageSwitchPreferences.read(service), languageSwitchMode)
-                    if (switchOptions.mode ==
-                        com.kingzcheung.xime.settings.LanguageSwitchMode.CURRENT_ENGLISH) {
+                    // 语言键点按直接切换至上一使用语言；仅显式指定 CURRENT_ENGLISH 时做乐观 ASCII 预览。
+                    if (languageSwitchMode == com.kingzcheung.xime.settings.LanguageSwitchMode.CURRENT_ENGLISH) {
                         val state = service.uiState.value
                         val schemaId = service.rimeEngine.getCurrentSchema()
                         val nativeLanguageEnabled = com.kingzcheung.xime.settings.InputModes.languageOf(

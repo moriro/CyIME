@@ -46,7 +46,7 @@ enum class ToolbarButton(
     EDIT("edit", "编辑", Icons.TwoTone.OpenWith),
     UNDO("undo", "撤销", Icons.AutoMirrored.TwoTone.Undo),
     REDO("redo", "重做", Icons.AutoMirrored.TwoTone.Redo),
-    IME_PICKER("ime_picker", "切换输入法", Icons.TwoTone.Language),
+    IME_PICKER("ime_picker", "切换输入法", GlobeKeyboardIcon),
     VOICE("voice", "语音", Icons.TwoTone.Mic),
     // 以下原为菜单专属；工具栏与菜单共用一组入口，可放在任一处或不使用。
     SETTINGS("settings", "设置", Icons.TwoTone.Settings),

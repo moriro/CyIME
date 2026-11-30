@@ -48,10 +48,10 @@ enum class LayoutKind { ALPHABETIC, T9, MERGED, KANA_KEYPAD, STROKE_KEYPAD, HAND
 
 data class InputLayout(val id: String, val displayName: String, val kind: LayoutKind) {
     companion object {
-        val QWERTY = InputLayout("qwerty", "26键", LayoutKind.ALPHABETIC)
+        val QWERTY = InputLayout("qwerty", "26键QWERTY", LayoutKind.ALPHABETIC)
         val T9 = InputLayout("t9", "九键", LayoutKind.T9)
         val MERGED14 = InputLayout("qwerty_14", "14键", LayoutKind.MERGED)
-        val KANA = InputLayout("japanese_kana", "假名九键", LayoutKind.KANA_KEYPAD)
+        val KANA = InputLayout("japanese_kana", "12键假名", LayoutKind.KANA_KEYPAD)
         val STROKE = InputLayout("stroke", "笔画键盘", LayoutKind.STROKE_KEYPAD)
         val HANDWRITING = InputLayout("handwriting", "手写板", LayoutKind.HANDWRITING)
         val NUMBER = InputLayout("number", "数字键盘", LayoutKind.NUMBER)

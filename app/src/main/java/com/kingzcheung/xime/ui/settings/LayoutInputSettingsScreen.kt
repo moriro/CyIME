@@ -220,7 +220,7 @@ internal fun LayoutInputSettingsContent(category: LayoutInputCategory, onBack: (
                     if (!turningOn) updated
                     else com.kingzcheung.xime.ui.keyboard.InputGestureLocks
                         .withSymbolInputMode(updated, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.LONG_PRESS)
-                        .copy(cornerSymbolInput = true, crossFlickInput = false, letterLongPressMenu = false)
+                        .copy(cornerSymbolInput = true, crossFlickInput = false, octaFlickInput = false, letterLongPressMenu = false)
                 SettingsSection(title = "布局", content = {
                     SettingsToggleItem(Icons.TwoTone.Gesture, "英文滑行",
                         "在英文 26 键上划过字母输入整个单词；开启时自动切至「长按气泡」",

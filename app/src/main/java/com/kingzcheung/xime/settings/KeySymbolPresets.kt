@@ -15,8 +15,152 @@ internal object KeySymbolPresets {
         Preset(
             id = "cyime_default",
             name = "CyIME 默认",
-            description = "恢复 CyIME 原先默认上下角标，清空额外长按符号",
+            description = "恢复默认上下角标，清空额外长按符号",
             code = null,
+        ),
+        Preset(
+            id = "vertical_flick",
+            name = "上下拂动预设",
+            description = "适配「上下拂动输入」：上拂常用标点/数字，下拂配对符号与快捷动作",
+            code = """
+# 上下拂动预设（槽位：左;上;右;下，上下拂动优先使用上/下槽位）
+q = \cyNone;1;\cyNone;~
+w = \cyNone;2;\cyNone;`
+e = \cyNone;3;\cyNone;|
+r = \cyNone;4;\cyNone;=
+t = \cyNone;5;\cyNone;[
+y = \cyNone;6;\cyNone;]
+u = \cyNone;7;\cyNone;<
+i = \cyNone;8;\cyNone;>
+o = \cyNone;9;\cyNone;{
+p = \cyNone;0;\cyNone;}
+
+a = \cyNone;@;\cyNone;\cySelectAll
+s = \cyNone;#;\cyNone;、
+d = \cyNone;￥;\cyNone;${'$'}
+f = \cyNone;_;\cyNone;——
+g = \cyNone;&;\cyNone;·
+h = \cyNone;-;\cyNone;—
+j = \cyNone;+;\cyNone;±
+k = \cyNone;（;\cyNone;(
+l = \cyNone;）;\cyNone;)
+
+z = \cyNone;*;\cyNone;\cyUndo
+x = \cyNone;“;\cyNone;\cyCut
+c = \cyNone;”;\cyNone;\cyCopy
+v = \cyNone;：;\cyNone;\cyPaste
+b = \cyNone;；;\cyNone;\;
+n = \cyNone;！;\cyNone;!
+m = \cyNone;？;\cyNone;?
+            """.trimIndent(),
+        ),
+        Preset(
+            id = "cross_flick",
+            name = "十字拂动预设",
+            description = "适配「十字拂动输入」：9 点顺时针（左、上、右、下）排布符号与常用编辑",
+            code = """
+# 十字拂动预设（9 点顺时针：左;上;右;下）
+q = ~;1;`;！
+w = @;2;、;·
+e = |;3;€;…
+r = =;4;≈;≠
+t = [;5;【;「
+y = ];6;】;」
+u = <;7;《;〈
+i = >;8;》;〉
+o = {;9;｛;『
+p = };0;｝;』
+
+a = \cySelectAll;@;·;α
+s = §;#;$;￥
+d = ${'$'};￥;¥;€
+f = _;—;——;\cyHome
+g = &;%;‰;\cyEnd
+h = -;—;–;~
+j = +;±;×;÷
+k = (;(;（;【
+l = ););）;】
+
+z = \cyUndo;*;×;\cyRedo
+x = \cyCut;“;”;\"
+c = \cyCopy;‘;’;’
+v = \cyPaste;:;：;\cyPastePlain
+b = \cyClipboard;\;;；;、
+n = !;！;?;？
+m = ?;？;…;。
+            """.trimIndent(),
+        ),
+        Preset(
+            id = "octa_flick",
+            name = "米字拂动预设",
+            description = "适配「米字拂动输入」：9 点顺时针 8 方位完整符号、数学与编辑动作",
+            code = """
+# 米字拂动预设（9 点顺时针：左;左上;上;右上;右;右下;下;左下）
+q = ~;～;1;¹;`;·;!;！
+w = @;、;2;²;…;·;`;~
+e = |;｜;3;³;€;£;¥;￥
+r = =;＝;4;⁴;≠;≈;≤;≥
+t = [;【;5;⁵;「;『;〈;《
+y = ];】;6;⁶;」;』;〉;》
+u = <;《;7;⁷;≤;←;↑;↓
+i = >;》;8;⁸;≥;→;↔;⇒
+o = {;｛;9;⁹;°;℃;‰;%
+p = };｝;0;⁰;∞;∅;√;π
+
+a = \cySelectAll;@;α;β;γ;δ;·;\cyHome
+s = §;#;σ;Σ;$;￥;¥;€
+d = ${'$'};￥;¥;€;£;¢;°;℃
+f = _;—;——;–;-;~;·;\cyEnd
+g = &;%;‰;§;¶;†;‡;•
+h = -;—;–;~;±;×;÷;=
+j = +;±;×;÷;=;≠;≈;∞
+k = (;（;[;【;{;｛;<;《
+l = );）;];】;};｝;>;》
+
+z = \cyUndo;\cyRedo;*;×;÷;±;·;\cyClear
+x = \cyCut;“;”;";‘;’;';`
+c = \cyCopy;\cyPastePlain;‘;’;';“;”;"
+v = \cyPaste;\cyClipboard;:;：;\;;；;、;·
+b = \cyClipboard;\;;；;:;：;、;，;。
+n = !;！;?;？;…;——;·;~
+m = ?;？;!;！;。;，;、;…
+            """.trimIndent(),
+        ),
+        Preset(
+            id = "long_press_bubble",
+            name = "长按气泡预设",
+            description = "适配「长按气泡」：每键汇集完整全半角标点、括号、数学符号与编辑操作",
+            code = """
+# 长按气泡预设（按从上到下、从左到右排列）
+q = 1;~;～;¹;½;¼
+w = 2;`;、;²;⅔;·
+e = 3;|;｜;³;€;£
+r = 4;=;＝;⁴;≠;≈;≤;≥
+t = 5;[;【;「;『;⁵
+y = 6;];】;」;』;⁶
+u = 7;<;《;〈;←;↑;⁷
+i = 8;>;》;〉;→;↓;⁸
+o = 9;{;｛;°;℃;⁹
+p = 0;};｝;∅;∞;⁰
+
+a = @;\cySelectAll;\cyHome;α;β;·
+s = #;§;σ;Σ;%;‰
+d = ￥;${'$'};¥;€;£;¢
+f = _;——;—;–;\cyEnd
+g = &;%;‰;·;•;★
+h = -;—;–;~;±;×
+j = +;±;×;÷;=;≠
+k = （;(;【;[;《;<
+l = ）;);】;];》;>
+
+z = *;\cyUndo;\cyRedo;×;÷;·
+x = “;”;";\cyCut;‘;’
+c = ‘;’;';\cyCopy;\cyPastePlain
+v = ：;:;\cyPaste;\cyClipboard
+b = ；;\;;、;，;。;…
+n = ！;!;？;?;…;·
+m = ？;?;！;!;。;……
+            """.trimIndent(),
         ),
         Preset(
             id = "gboard_alphabet",

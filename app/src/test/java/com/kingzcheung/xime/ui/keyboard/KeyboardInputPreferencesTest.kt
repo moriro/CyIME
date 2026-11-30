@@ -148,7 +148,8 @@ class KeyboardInputPreferencesTest {
         assertEquals(1f, KeyboardInputPreferences.read(context).cornerHintOpacity, 0f)
         KeyboardInputPreferences.read(context).copy(cornerHintOpacity = 0.35f).save(context)
         assertEquals(0.35f, KeyboardInputPreferences.read(context).cornerHintOpacity, 0.001f)
-        assertEquals(0.1f, normalizeCornerHintOpacity(0f), 0f)
+        assertEquals(0f, normalizeCornerHintOpacity(0f), 0f)
+        assertEquals(0f, normalizeCornerHintOpacity(-0.5f), 0f)
         assertEquals(1f, normalizeCornerHintOpacity(3f), 0f)
         assertEquals(1f, normalizeCornerHintOpacity(Float.NaN), 0f)
         assertTrue(KeyboardInputPreferences.CORNER_HINT_OPACITY_KEY in KeyboardInputPreferences.watchedKeys)
@@ -391,9 +392,9 @@ class KeyboardInputPreferencesTest {
             Float.NaN to 0.2f,
             Float.POSITIVE_INFINITY to 0.2f,
             Float.NEGATIVE_INFINITY to 0.2f,
-            -1f to 0.1f,
+            -1f to 0.05f,
             9f to 1f,
-            0.26f to 0.3f,
+            0.264f to 0.26f,
         )
         for ((stored, expected) in invalid) {
             values["cursor_hold_seconds"] = stored
@@ -567,10 +568,10 @@ class KeyboardInputPreferencesTest {
         assertEquals(0.55f, restored.symbolLongPressSeconds, 0.001f)
         assertEquals(550L, restored.symbolLongPressMs)
         assertTrue("symbol_long_press_seconds_v2" in KeyboardInputPreferences.watchedKeys)
-        assertEquals(0.1f, normalizeSymbolLongPressSeconds(0f), 0f)
+        assertEquals(0.05f, normalizeSymbolLongPressSeconds(0f), 0f)
         assertEquals(1f, normalizeSymbolLongPressSeconds(5f), 0f)
         assertEquals(0.5f, normalizeSymbolLongPressSeconds(Float.NaN), 0f)
-        assertEquals(0.25f, normalizeSymbolLongPressSeconds(0.26f), 0.001f)
+        assertEquals(0.26f, normalizeSymbolLongPressSeconds(0.264f), 0.001f)
         // 滑行接管的按住上限：滑动输入不变；长按输入时不晚于角标输入的那一刻。
         assertEquals(300L, KeyboardInputPreferences(symbolLongPressSeconds = 0.15f).glideHoldMs)
         assertEquals(150L, KeyboardInputPreferences(symbolInputMode = SymbolInputMode.LONG_PRESS, symbolLongPressSeconds = 0.15f).glideHoldMs)

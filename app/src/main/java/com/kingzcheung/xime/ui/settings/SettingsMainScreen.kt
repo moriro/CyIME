@@ -228,7 +228,7 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.Tune,
-                        title = "按推荐配置", searchKey = "按设备推荐配置",
+                        title = "按设备推荐配置", searchKey = "按设备推荐配置",
                         subtitle = stringResource(R.string.item_setup_guide_summary),
                         onClick = { onNavigateToRoute(SettingsRoutes.SetupGuide) },
                         showArrow = true
@@ -236,13 +236,13 @@ fun SettingsMainContent(
                 })
             }
 
-            // 首页四组：这里开始 / 基本 / 辅助 / 其他
+            // 首页四组：这里开始 / 基本 / 辅助 / 其他（标题与目标页面顶栏完全一致）
             item {
                 SettingsSection(title = "基本", searchKey = "基本", content = {
                     SettingsItem(
                         icon = Icons.TwoTone.Language,
-                        title = "语言方案", searchKey = "语言与方案",
-                        subtitle = "键盘语言、布局、导入方案、RIME 配置与部署",
+                        title = "语言与方案", searchKey = "语言与方案",
+                        subtitle = "键盘语言、布局、方案列表、RIME 配置与部署",
                         onClick = onNavigateToLanguages,
                         showArrow = true
                     )
@@ -253,7 +253,7 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.Keyboard,
-                        title = "布局手势", searchKey = "布局与手势",
+                        title = "布局与手势", searchKey = "布局与手势",
                         subtitle = "键盘布局、滑行、手势、尺寸、数字面板与候选",
                         onClick = onNavigateToLayoutDisplay,
                         showArrow = true
@@ -266,7 +266,7 @@ fun SettingsMainContent(
                     SettingsItem(
                         icon = Icons.TwoTone.EmojiSymbols,
                         title = "按键扩展", searchKey = "按键扩展",
-                        subtitle = "四向拂动、长按符号、数字行、符号面板与预设方案",
+                        subtitle = "拂动符号、长按气泡、数字行、符号面板与预设方案",
                         onClick = {
                             context.startActivity(Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java)
                                 .putExtra("edit_symbols", true))
@@ -280,8 +280,8 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.Palette,
-                        title = "主题外观", searchKey = "主题与外观",
-                        subtitle = "配色、材质、字体、字号与透明度",
+                        title = "主题与外观", searchKey = "主题与外观",
+                        subtitle = "材质配色、按键样式与视效、字体、角标轮盘与外形",
                         status = entryStatus.themeName,
                         onClick = onNavigateToTheme,
                         showArrow = true
@@ -293,7 +293,7 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.Vibration,
-                        title = "效果偏好", searchKey = "按键效果",
+                        title = "效果与偏好", searchKey = "按键效果",
                         subtitle = "按键音效、振动、灵敏度与时长",
                         onClick = onNavigateToKeyEffect,
                         showArrow = true
@@ -336,7 +336,7 @@ fun SettingsMainContent(
                     var sttEnabled by remember(entryStatus.sttEnabled) { mutableStateOf(entryStatus.sttEnabled) }
                     SettingsToggleItem(
                         icon = Icons.TwoTone.GraphicEq,
-                        title = "语音", searchKey = "语音转文本",
+                        title = "语音转文本", searchKey = "语音转文本",
                         subtitle = stringResource(R.string.item_speech_summary),
                         checked = sttEnabled,
                         showArrow = true,
@@ -365,8 +365,8 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.AutoAwesome,
-                        title = "LLM", searchKey = "智能联想",
-                        subtitle = "智能联想、个人学习与模型增强",
+                        title = "智能联想", searchKey = "智能联想",
+                        subtitle = "LLM、智能联想、个人学习与模型增强",
                         onClick = onNavigateToSmartPrediction,
                         showArrow = true
                     )
@@ -389,7 +389,7 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.CloudDownload,
-                        title = "贡献", searchKey = "贡献",
+                        title = "贡献词库", searchKey = "贡献词库",
                         subtitle = "词库、滑行轨迹与手写样本贡献",
                         onClick = { onNavigateToRoute(SettingsRoutes.DictContribute) },
                         showArrow = true

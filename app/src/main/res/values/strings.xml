@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 产品名不翻译。其余文字的繁体、英文、日文在 values-b+zh+Hant、values-en、values-ja，加新文字时四个一起加。 -->
-    <string name="app_name" translatable="false">CyIME by moriro</string>
-    <string name="subtype_label_wubi" translatable="false">CyIME by moriro</string>
-    <string name="keyboard_name" translatable="false">CyIME by moriro</string>
-    <string name="ime_service_label" translatable="false">CyIME by moriro</string>
-    <string name="settings_title">CyIME by moriro 设置</string>
+    <string name="app_name" translatable="false">NyaIME</string>
+    <string name="subtype_label_wubi" translatable="false">NyaIME</string>
+    <string name="keyboard_name" translatable="false">NyaIME</string>
+    <string name="ime_service_label" translatable="false">NyaIME</string>
+    <string name="settings_title">NyaIME 设置</string>
     <string name="section_model_download">模型下载</string>
     <string name="item_wait_wifi_title">等连上 Wi-Fi 再下载模型</string>
     <string name="item_wait_wifi_summary">语音、联想、手写等模型共约 %1$s；现在用的是移动数据，点这里用流量下载</string>

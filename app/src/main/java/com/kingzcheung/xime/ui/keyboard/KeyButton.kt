@@ -410,11 +410,17 @@ fun SwipeableKeyButton(
     // 不再一个出方向盘、一个键面渐变（用户 10-21）。
     val fourteenSingle = LocalFourteenKeyLayout.current && inputPreferences.fourteenLetterSwipe &&
         text.length == 1 && text[0].lowercaseChar() in 'a'..'z'
-    val crossFlickActive = inputPreferences.crossFlickInput &&
+    val crossFlickActive = inputPreferences.crossFlickInput && !inputPreferences.octaFlickInput &&
         inputPreferences.symbolInputMode == SymbolInputMode.SWIPE_UP &&
         !LocalLetterGlide.current && LocalT9GlideKeys.current == null &&
         (!swipeLeftText.isNullOrEmpty() || !swipeRightText.isNullOrEmpty() || !swipeText.isNullOrEmpty() || !swipeDownText.isNullOrEmpty() || !symbolInputText.isNullOrEmpty() || !symbolInputDownText.isNullOrEmpty())
-    val discKey = inputPreferences.flickDirectionDisc && (flick != null || letters != null || fourteenSingle || crossFlickActive)
+    val octaFlickActive = inputPreferences.octaFlickInput &&
+        inputPreferences.symbolInputMode == SymbolInputMode.SWIPE_UP &&
+        !LocalLetterGlide.current && LocalT9GlideKeys.current == null &&
+        (!swipeLeftText.isNullOrEmpty() || !swipeRightText.isNullOrEmpty() || !swipeText.isNullOrEmpty() || !swipeDownText.isNullOrEmpty() || !symbolInputText.isNullOrEmpty() || !symbolInputDownText.isNullOrEmpty() || customLongPressSymbols.isNotEmpty())
+    var octaDirection by remember { mutableStateOf(OctaFlickDirection.TAP) }
+    val discKey = (inputPreferences.flickDirectionDisc && (flick != null || letters != null || fourteenSingle || crossFlickActive)) ||
+        (inputPreferences.octaFlickDisc && octaFlickActive)
     fun keyPreview(state: SwipeState): KeyFlickPreview? {
         if (discKey && state.movedOffPress()) discRevealed = true
         return discFlickPreview(state.keyFlick, discKey)
@@ -543,6 +549,53 @@ fun SwipeableKeyButton(
             )
         }
     }
+    val anyWheelActive = crossFlickActive || octaFlickActive
+    // 米字（八向）拂动映射：从 9 点钟方向顺时针（左、左上、上、右上、右、右下、下、左下）。
+    val octaChoicesMap: Map<OctaFlickDirection, Pair<String, () -> Unit>> = if (!octaFlickActive) emptyMap() else {
+        fun emitToken(token: String, fallback: (() -> Unit)? = null): () -> Unit = {
+            val act = com.kingzcheung.xime.settings.KeySymbolConfigCodec.actionIdOf(token)
+            if (act != null && inputActions.onLetterSwipeAction != null) {
+                inputActions.onLetterSwipeAction.invoke(act)
+            } else if (fallback != null) {
+                fallback()
+            } else {
+                wrappedLongPressSelect?.invoke(token) ?: onSwipe?.invoke(token)
+            }
+            Unit
+        }
+        val rawOrdered = buildList {
+            add(swipeLeftText.orEmpty())
+            add(upHint.orEmpty())
+            add(swipeRightText.orEmpty())
+            add(downHint.orEmpty())
+            addAll(customLongPressSymbols)
+        }
+        val clockwiseDirs = listOf(
+            OctaFlickDirection.LEFT,
+            OctaFlickDirection.UP_LEFT,
+            OctaFlickDirection.UP,
+            OctaFlickDirection.UP_RIGHT,
+            OctaFlickDirection.RIGHT,
+            OctaFlickDirection.DOWN_RIGHT,
+            OctaFlickDirection.DOWN,
+            OctaFlickDirection.DOWN_LEFT,
+        )
+        buildMap {
+            if (customLongPressSymbols.isNotEmpty()) {
+                // 配置了 5 项以上（如米字预设或 8 字配置）：按 9 点钟方向顺时针依次分配 8 个槽位。
+                clockwiseDirs.forEachIndexed { idx, dir ->
+                    val token = rawOrdered.getOrNull(idx).orEmpty()
+                    if (token.isNotEmpty()) put(dir, token to emitToken(token))
+                }
+            } else {
+                // 仅配置了 2～4 向符号时，保持正方向（左、上、右、下）对齐。
+                swipeLeftText?.takeIf { it.isNotEmpty() }?.let { put(OctaFlickDirection.LEFT, it to emitToken(it, onSwipeLeft)) }
+                upHint?.takeIf { it.isNotEmpty() }?.let { put(OctaFlickDirection.UP, it to emitToken(it, keyOnSwipe?.let { cb -> { cb(it) } })) }
+                swipeRightText?.takeIf { it.isNotEmpty() }?.let { put(OctaFlickDirection.RIGHT, it to emitToken(it, onSwipeRight)) }
+                downHint?.takeIf { it.isNotEmpty() }?.let { put(OctaFlickDirection.DOWN, it to emitToken(it, keyOnSwipeDown?.let { cb -> { cb(it) } })) }
+            }
+        }
+    }
     val gestureActions = if (flick != null) KeyGestureActions(
         // 拂动：方向固定对应字母，不随角标方向反转；数字等改为长按。
         text = text,
@@ -589,9 +642,9 @@ fun SwipeableKeyButton(
             ?.let(com.kingzcheung.xime.settings.KeySymbolConfigCodec::displayLabel),
         onUp = keyOnSwipe,
         onDown = keyOnSwipeDown,
-        // 十字拂动模式下按住保持方向圆盘，不再超长按切成长按气泡（同日语假名键盘）。
-        longPressItems = if (crossFlickActive) emptyList() else longPressItems.orEmpty(),
-        longPressCenterItems = if (crossFlickActive) emptyList() else longPressCenterItems,
+        // 十字/米字拂动模式下按住保持方向圆盘，不再超长按切成长按气泡（同日语假名键盘）。
+        longPressItems = if (anyWheelActive) emptyList() else longPressItems.orEmpty(),
+        longPressCenterItems = if (anyWheelActive) emptyList() else longPressCenterItems,
         longPressFixedOrder = longPressFixedOrder,
         onLeft = letters?.let { { onLetterSelection?.invoke(it.first); Unit } } ?: onSwipeLeft,
         // 「字母键显示大写」只改显示：方向提示跟键帽一样大写，送出的仍是 letters 原样。
@@ -600,24 +653,29 @@ fun SwipeableKeyButton(
         onRight = letters?.let { { onLetterSelection?.invoke(it.second); Unit } } ?: onSwipeRight,
         rightText = letters?.second?.let { if (inputPreferences.uppercaseKeyLabels) it.uppercase() else it }
             ?: swipeRightText?.let(com.kingzcheung.xime.settings.KeySymbolConfigCodec::displayLabel),
-        horizontalThresholdDp = if (letters != null || crossFlickActive) normalizeLetterSwipeDistance(inputPreferences.fourteenLetterSwipeDp) else 50f,
+        horizontalThresholdDp = if (letters != null || anyWheelActive) normalizeLetterSwipeDistance(inputPreferences.fourteenLetterSwipeDp) else 50f,
         // 上下滑输入符号要滑多远（#426，默认 50dp 和原来一样）；拂动键（上面那支）照旧用拂动距离。
-        verticalThresholdDp = if (crossFlickActive) normalizeLetterSwipeDistance(inputPreferences.fourteenLetterSwipeDp) else normalizeSymbolSwipeDistance(inputPreferences.symbolSwipeDp),
-        reserveHorizontalSwipe = letters != null || crossFlickActive || onSwipeLeft != null || onSwipeRight != null,
-        // 14 键双字母键与十字拂动四向键按 45° 扇区自由选向，和日语假名、九键拂动一致。
+        verticalThresholdDp = if (anyWheelActive) normalizeLetterSwipeDistance(inputPreferences.fourteenLetterSwipeDp) else normalizeSymbolSwipeDistance(inputPreferences.symbolSwipeDp),
+        reserveHorizontalSwipe = letters != null || anyWheelActive || onSwipeLeft != null || onSwipeRight != null,
+        // 14 键双字母键与十字/米字拂动键按扇区自由选向，和日语假名、九键拂动一致。
         freeDirection = letters != null || crossFlickActive,
+        octaChoices = octaChoicesMap,
+        onOctaDirectionChange = if (octaFlickActive) { dir ->
+            octaDirection = dir
+            if (dir != OctaFlickDirection.TAP && inputPreferences.octaFlickDisc) discRevealed = true
+        } else null,
         // 横滑动作（如九键 0 键左滑「上一项」）和上下滑一样在键内渐变，不再弹旧的滑动浮窗（用户 10-24）。
         inlineHorizontalPreview = true,
-        longPressDrawableIds = if (crossFlickActive) emptyList() else longPressDrawableIds.orEmpty(),
+        longPressDrawableIds = if (anyWheelActive) emptyList() else longPressDrawableIds.orEmpty(),
         keyWidth = buttonBounds.width,
         longPressMenuCells = longPressMenuCells,
         longPressTextMenu = longPressTextMenu,
-        onLongPressSelect = if (crossFlickActive) null else wrappedLongPressSelect,
+        onLongPressSelect = if (anyWheelActive) null else wrappedLongPressSelect,
         longPressTimeoutMillis = longPressTimeoutMillis,
         onLongPressFeedback = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) },
     ).let { actions ->
-        // 「上下滑输入符号」关着或处于十字拂动模式：长按不出角标气泡。
-        if (!cornerSymbols || crossFlickActive) actions
+        // 「上下滑输入符号」关着或处于十字/米字拂动模式：长按不出角标气泡。
+        if (!cornerSymbols || anyWheelActive) actions
         else if (longPressMenuFirst && !longPressItems.isNullOrEmpty()) actions
         // 26 键滑行开着时字母键的滑动给了滑行：长按弹出上下左右与扩展符号，挪过去松手选。
         else if (letterGlideOwnsDrag) actions.withGlideCornerMenu(symbolInputText, symbolInputDownText,
@@ -631,7 +689,7 @@ fun SwipeableKeyButton(
             leftSymbol = swipeLeftText?.takeIf { it.isNotEmpty() },
             rightSymbol = swipeRightText?.takeIf { it.isNotEmpty() })
     }.let {
-        if (followSymbolSwipeDirection && !crossFlickActive) it.withSymbolSwipeDirection(inputPreferences.effectiveSymbolSwipeReversed) else it
+        if (followSymbolSwipeDirection && !anyWheelActive) it.withSymbolSwipeDirection(inputPreferences.effectiveSymbolSwipeReversed) else it
     }
     val bindings = if (inputActions.englishLetters) inputPreferences.englishLetterSwipes else inputPreferences.chineseLetterSwipes
     val effectiveActions = if (bindings.isEmpty() || letterSwipeLayout ||
@@ -686,7 +744,17 @@ fun SwipeableKeyButton(
             if (!longPressShown) onSwipeStateChange?.invoke(SwipeState(), liveBounds.current(buttonBounds, "key $text"))
         }
     }
-    val showDisc = inputPreferences.flickDirectionDisc && isPressed && discRevealed && !longPressShown &&
+    val octaLabels: Map<OctaFlickDirection, String>? = if (!octaFlickActive || octaChoicesMap.isEmpty()) null else remember(text, octaChoicesMap) {
+        buildMap<OctaFlickDirection, String> {
+            put(OctaFlickDirection.TAP, text)
+            for ((dir, pair) in octaChoicesMap) {
+                if (pair.first.isNotEmpty()) put(dir, pair.first)
+            }
+        }
+    }
+    val showOctaDisc = inputPreferences.octaFlickDisc && isPressed && discRevealed && !longPressShown &&
+        octaLabels != null && octaLabels.size > 1
+    val showDisc = !showOctaDisc && inputPreferences.flickDirectionDisc && isPressed && discRevealed && !longPressShown &&
         discLabels != null && discLabels.size > 1
     val flickFade = rememberKeyFlickFade(flickPreview)
 
@@ -747,11 +815,9 @@ fun SwipeableKeyButton(
     val doublePinyinHints = LocalDoublePinyinKeyHints.current
     val doublePinyinHint = doublePinyinHints?.forKey(letterGroup ?: text)
     val dpHidesCorners = doublePinyinHints?.hidesCornerLabels(letterGroup ?: text) == true
-    // 开着上方或下方角标提示时，角标不藏，和键位提示分层排开，由 DoublePinyinCornerFace 一起画（用户 11-01 去掉了
-    // 「和角标一起显示」开关；以前打开过它的照旧分层）。紧凑键面不支持，照旧藏角标。
+    // 双拼键位显示与角标互斥：开启双拼键位时不画角标，键面保持整洁且同排主字母严格对齐（图3）。
     val longSwipeDownLabels = LocalLongSwipeDownLabels.current && layoutMode != ButtonLayout.COMPACT
-    val dpWithCorners = dpHidesCorners && layoutMode != ButtonLayout.COMPACT &&
-        LocalKeyboardInputPreferences.current.let { it.doublePinyinKeyHintsWithCorners || it.swipeUpHints || it.swipeDownHints }
+    val dpWithCorners = false
 
     val frostedGlass = LocalKeyboardInputPreferences.current.frostedGlass
     val hexagonal = LocalHoneycombKeys.current && (letterGroup ?: text).let { it.length == 1 && it[0].lowercaseChar() in 'a'..'z' }
@@ -941,12 +1007,15 @@ fun SwipeableKeyButton(
                     val mainLabel = customLayoutLabel(customLayout, punctuationKeyLabel(text), glassLabelSurface ?: resolvedBackground, customAccent, textColor)
                     // 笔画键 一丨丿丶乛 按同一线宽自己画，不随手机字体变细、粗细不一（见 [keycapStrokeLabel]）。
                     val strokeLabel = keycapStrokeLabel(mainLabel)
+                    // 开启双拼键位显示后，同排所有字母键保持完全一致的垂直偏移，避免有无韵母或单/双行韵母导致字母高低不齐（图3）。
+                    val uniformDpOffset = if (dpHidesCorners && hintsVisible && dpCornerLayout == null) {
+                        -(keyHeight.value * 0.14f).coerceIn(4f, 8f)
+                    } else null
                     Text(
                         text = strokeLabel ?: mainLabel,
                         inlineContent = if (strokeLabel != null) keycapStrokeInlineContent(mainLabel.text, resolvedText) else emptyMap(),
-                        // 双拼键位提示的韵母在字母下面：字母上移半个提示高，两者一起居中。
                         modifier = Modifier.fillMaxWidth().offset(y = if (dpCornerLayout != null) dpCornerLayout.letterOffsetDp.dp
-                            else if (dpHint != null) (-(dpFinals?.heightDp ?: 0f) / 2f).dp
+                            else if (uniformDpOffset != null) uniformDpOffset.dp
                             else if (downLine != null) (-downLine.heightDp / 2f).dp
                             else if (hintsVisible && !upCornerLabel.isNullOrEmpty() && keyHeight >= 40.dp) 2.dp else 0.dp)
                             // 和角标一起显示：字母框固定为 1.2 倍字号高、居中、超出裁掉，备用字体（全角分号等）不会伸进上下层。
@@ -1031,7 +1100,10 @@ fun SwipeableKeyButton(
                 effectiveSwipeFontSize, hintsVisible, keyWidthDp, keyFontFamily,
                 cornerLabel = badgeText?.takeIf { ctrlShortcutLetter != null } ?: ctrlLetter.uppercase())
         }
-        else if (showDisc && discLabels != null) {
+        else if (showOctaDisc && octaLabels != null) {
+            OctaDirectionIndicator(octaDirection, MaterialTheme.colorScheme.primary.copy(alpha = .6f))
+            DirectionDiscPreview8(octaLabels, octaDirection, resolvedBackground, resolvedText, contentScale)
+        } else if (showDisc && discLabels != null) {
             KanaDirectionIndicator(discDirection, MaterialTheme.colorScheme.primary.copy(alpha = .6f))
             DirectionDiscPreview(discLabels, discDirection, resolvedBackground, resolvedText, contentScale)
         } else {

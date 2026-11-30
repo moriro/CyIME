@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_title">CyIME by moriro 設定</string>
+    <string name="settings_title">NyaIME 設定</string>
     <string name="section_model_download">モデルのダウンロード</string>
     <string name="item_wait_wifi_title">Wi-Fi 接続後にモデルをダウンロード</string>
     <string name="item_wait_wifi_summary">音声・予測・手書きなどのモデル 計約 %1$s。現在モバイルデータ通信中です。タップするとモバイルデータでダウンロードします</string>

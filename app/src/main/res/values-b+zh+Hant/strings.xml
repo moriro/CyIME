@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_title">CyIME by moriro 設定</string>
+    <string name="settings_title">NyaIME 設定</string>
     <string name="section_model_download">模型下載</string>
     <string name="item_wait_wifi_title">等連上 Wi-Fi 再下載模型</string>
     <string name="item_wait_wifi_summary">語音、聯想、手寫等模型共約 %1$s；現在用的是行動數據，點這裡用行動數據下載</string>

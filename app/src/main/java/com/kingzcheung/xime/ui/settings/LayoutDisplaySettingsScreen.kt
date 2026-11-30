@@ -506,40 +506,19 @@ private fun LayoutDisplayPage(
                     Column(
                         modifier = Modifier.settingsSearchAnchor("每页候选词数").padding(16.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "每页候选词数",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (swipeExpand) "一屏" else "${pageSizeSlider.toInt()} 个",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Slider(
+                        NumericSliderRow(
+                            title = "每页候选词数",
+                            subtitle = if (swipeExpand) "已开「左右滑展开候选」：候选栏显示多少就是一页，关掉后按这里的数"
+                                else "下次打字时生效",
                             value = pageSizeSlider,
+                            valueRange = 20f..50f,
+                            step = 1f,
+                            unit = "个",
+                            enabled = !swipeExpand,
                             onValueChange = { pageSizeSlider = it },
                             onValueChangeFinished = {
-                                val intValue = pageSizeSlider.toInt()
-                                SettingsPreferences.setPageSize(context, intValue)
+                                SettingsPreferences.setPageSize(context, pageSizeSlider.toInt())
                             },
-                            valueRange = 20f..50f,
-                            steps = 29,
-                            enabled = !swipeExpand,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = if (swipeExpand) "已开「左右滑展开候选」：候选栏显示多少就是一页，滑到头再往外拉就展开全部。关掉后按这里的数"
-                                else "下次打字时生效",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                         )
                     }
                 })

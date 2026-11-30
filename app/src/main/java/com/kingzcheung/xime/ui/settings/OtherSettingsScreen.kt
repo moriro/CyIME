@@ -96,7 +96,7 @@ fun OtherSettingsContent(onBack: () -> Unit, onNavigateToRoute: (String) -> Unit
                 )
                 SettingsItem(
                     icon = Icons.TwoTone.Description,
-                    title = "运行日志", searchKey = "日志",
+                    title = "日志查看器", searchKey = "日志查看器",
                     subtitle = "查看或导出诊断日志",
                     onClick = { onNavigateToRoute(SettingsRoutes.LogViewer) },
                     showArrow = true

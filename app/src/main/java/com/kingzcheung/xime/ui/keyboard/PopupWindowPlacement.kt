@@ -29,10 +29,14 @@ internal class PopupWindowPlacement(private val anchorView: View) {
     /** 本次定位是否已经贴边裁切（贴边时系统可能进一步限位，不把合法贴边当成窗口原点偏移）。 */
     var clamped: Boolean = false
 
+    /** 本次浮窗局部试探的纠偏值：验证落地准确后再提交给全局 [PopupWindowCorrection]，避免半途抬手污染全局。 */
+    var trialOffset: IntOffset? by mutableStateOf(null)
+
     /** 在 PopupPositionProvider 里调用：记下算出的位置，返回补过差值的窗口位置。读的是快照状态，差值变了浮窗跟着重摆。 */
     fun place(position: IntOffset): IntOffset {
         placed = position
-        return position + PopupWindowCorrection.offsetFor(windowOrigin(anchorView))
+        val offset = trialOffset ?: PopupWindowCorrection.offsetFor(windowOrigin(anchorView))
+        return position + offset
     }
 
     /** 这个浮窗本该在屏幕上的左上角。 */
@@ -67,13 +71,14 @@ internal fun popupWindowCorrection(expected: IntOffset, actual: IntOffset, curre
     return IntOffset(current.x + dx, current.y + dy)
 }
 
-/** 放在浮窗内容里：摆好后量一次，对不上就补；补过仍对不上就撤回。 */
+/** 放在浮窗内容里：先局部试探补差值，确认补后真对得上再写入全局缓存；补过仍对不上或半途抬手都不会污染全局。 */
 @Composable
 internal fun VerifyPopupWindowPlacement(placement: PopupWindowPlacement) {
     val popupView = LocalView.current
     LaunchedEffect(placement, popupView) {
         val origin = placement.origin
         val start = PopupWindowCorrection.offsetFor(origin)
+        var candidate: IntOffset? = null
         repeat(2) { attempt ->
             // 补过以后先让浮窗按新差值重摆（重组、重新布局各要一帧），不把挪动前的位置当成补了没用。
             if (attempt > 0) repeat(2) { withFrameNanos { } }
@@ -82,12 +87,29 @@ internal fun VerifyPopupWindowPlacement(placement: PopupWindowPlacement) {
             val expected = placement.expectedOnScreen() ?: return@LaunchedEffect
             if (placement.clamped) return@LaunchedEffect
             if (expected.y < 0 && actual.y >= 0) return@LaunchedEffect
-            val current = PopupWindowCorrection.offsetFor(origin)
-            val next = popupWindowCorrection(expected, actual, current) ?: return@LaunchedEffect
-            if (abs(next.y) > 2000 || abs(next.x) > 2000) return@LaunchedEffect
+            val current = placement.trialOffset ?: PopupWindowCorrection.offsetFor(origin)
+            val next = popupWindowCorrection(expected, actual, current)
+            if (next == null) {
+                // attempt == 1 验证通过，正式写入全局缓存。
+                if (attempt > 0 && candidate != null) PopupWindowCorrection.set(origin, candidate!!)
+                return@LaunchedEffect
+            }
+            // 窗口原点就是屏幕原点时，系统偏移至多是状态栏/挖孔级，绝不接受几百像素的异常跳变。
+            val maxSane = if (origin.y == 0) 240 else 1200
+            if (abs(next.y) > maxSane || abs(next.x) > maxSane) {
+                placement.trialOffset = null
+                return@LaunchedEffect
+            }
             logPopupMismatch(expected, actual, current, origin)
-            if (attempt == 0) PopupWindowCorrection.set(origin, next)
-            else { PopupWindowCorrection.set(origin, start); return@LaunchedEffect }
+            if (attempt == 0) {
+                candidate = next
+                placement.trialOffset = next
+            } else {
+                // 补后仍然对不上，撤销局部试探，并清掉可能过期的全局纠偏。
+                placement.trialOffset = null
+                if (start != IntOffset.Zero) PopupWindowCorrection.set(origin, IntOffset.Zero)
+                return@LaunchedEffect
+            }
         }
     }
 }

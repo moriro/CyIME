@@ -69,6 +69,15 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
     /** 进英文之前的语言：在英文单词方案上按语言键回到这里（[com.kingzcheung.xime.settings.EnglishSchemes.nativeLanguage]）。 */
     private var nativeBeforeEnglish: InputLanguage? = null
 
+    /** 上一次使用的语言：点按语言键优先切回上一使用语言。 */
+    private var previousLanguage: InputLanguage? = null
+
+    internal fun recordLanguageTransition(from: InputLanguage, to: InputLanguage) {
+        if (from != to && from != InputLanguage.UNSPECIFIED) {
+            previousLanguage = from
+        }
+    }
+
     /** [englishProfile]：这一次切到英文用的方案（菜单点了「直接输入」），null 按「语言与方案」里选的。 */
     internal suspend fun switchInputMethod(targetLanguage: InputLanguage? = null,
         useLanguageKeyPreference: Boolean = false,
@@ -86,12 +95,17 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
         val nativeLanguage = com.kingzcheung.xime.settings.EnglishSchemes.nativeLanguage(schemaLanguage,
             nativeBeforeEnglish, InputModes.languageOrder(service), keyboardLanguages)
         val available = (keyboardLanguages + listOfNotNull(nativeLanguage.takeIf { currentSchema.isNotBlank() && it in enabled })).toSet()
-        // Schema-options retain explicit ASCII behavior. The language key reads its preference;
-        // physical shortcuts may override this one request without changing that preference.
-        val target = targetLanguage ?: if (useLanguageKeyPreference)
+        val ordered = InputModes.languageOrder(service)
+        // 语言键点按固定切换至上一使用语言；实体键盘快捷键带 languageSwitchMode 时仍走原策略。
+        val target = targetLanguage ?: if (useLanguageKeyPreference && languageSwitchMode == null) {
+            previousLanguage?.takeIf { it != fromLanguage && it in available }
+                ?: if (fromLanguage != InputLanguage.ENGLISH && InputLanguage.ENGLISH in available) InputLanguage.ENGLISH
+                else ordered.firstOrNull { it != fromLanguage && it in available }
+                ?: nativeLanguage.takeIf { it != fromLanguage && it in available }
+        } else if (useLanguageKeyPreference)
             LanguageSwitchPreferences.target(fromLanguage, nativeLanguage, LanguageSwitchPreferences.forRequest(
                 LanguageSwitchPreferences.read(service), languageSwitchMode),
-                InputModes.languageOrder(service), available)
+                ordered, available)
         else if (service.rimeEngine.isAsciiMode() || schemaLanguage == InputLanguage.ENGLISH) nativeLanguage else InputLanguage.ENGLISH
         if (target == null || target !in available) return false
         val localChoice = service.editorInputPolicy.schemaOverride?.takeIf { id ->
@@ -148,6 +162,7 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
             InputModes.rememberMode(service, currentSchema, nativeLanguage)
         }
         if (fromLanguage != InputLanguage.ENGLISH && target == InputLanguage.ENGLISH) nativeBeforeEnglish = fromLanguage
+        recordLanguageTransition(fromLanguage, target)
         if (changesSchema) {
             applyPageSizeSetting(targetSchema)
             if (!service.rimeEngine.switchSchema(targetSchema)) {
@@ -740,8 +755,10 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
         // 显式选择语言方案与普通按键串行，成功后一次性更新引擎、页面和模式记忆。
         service.keyRouter.postRimeJob {
             try {
+                val fromLang = currentLanguage()
                 val targetLanguage = InputModes.languageOf(schemaId, service.uiState.value.schemas)
                 if (targetLanguage !in LanguagePreferences.enabled(service)) return@postRimeJob
+                recordLanguageTransition(fromLang, targetLanguage)
                 applyPageSizeSetting(schemaId)
                 if (!service.rimeEngine.switchSchema(schemaId)) {
                     // 刚打开的方案还在部署（引擎在编译）：不是失败，记下来，好了自动换上。

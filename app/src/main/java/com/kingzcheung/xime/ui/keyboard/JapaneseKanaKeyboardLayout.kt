@@ -143,26 +143,38 @@ fun JapaneseKanaKeyboardLayout(
                         }
                     }
                 }
+                val swapStarHash = com.kingzcheung.xime.settings.SettingsPreferences.isJapaneseSwapStarHash(
+                    androidx.compose.ui.platform.LocalContext.current
+                )
                 Row(Modifier.weight(1f).fillMaxWidth()) {
-                    if (numberMode) KeyButton(".", { onKeyPress(".") }, keyBackgroundColor, keyTextColor,
-                        Modifier.weight(1f).testTag("kana-decimal"), onPress = { onKeyPressDown?.invoke(".") },
-                        shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
-                    else if (hasKanaInput) KeyButton("小゛゜", { onKanaAction(JapaneseKanaAction.Modify) }, specialKeyBackgroundColor, specialKeyTextColor,
-                        Modifier.weight(1f).testTag("kana-modifier"), onPress = { onKeyPressDown?.invoke("japanese_modify") }, fontSize = KeyboardKeyMetrics.LabelSize,
-                        shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
-                    else KanaFlickButton(japaneseKanaKeys.last(), onKanaAction, keyBackgroundColor, keyTextColor,
-                        Modifier.weight(1f).testTag("kana-punctuation"), onPress = { onKeyPressDown?.invoke("symbol") },
-                        shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
+                    val leftBottomKey: @Composable RowScope.() -> Unit = {
+                        if (numberMode) KeyButton(if (swapStarHash) "#" else "*", { onKeyPress(if (swapStarHash) "#" else "*") }, keyBackgroundColor, keyTextColor,
+                            Modifier.weight(1f).testTag("kana-decimal"), onPress = { onKeyPressDown?.invoke(if (swapStarHash) "#" else "*") },
+                            shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
+                        else if (hasKanaInput) KeyButton("小゛゜", { onKanaAction(JapaneseKanaAction.Modify) }, specialKeyBackgroundColor, specialKeyTextColor,
+                            Modifier.weight(1f).testTag("kana-modifier"), onPress = { onKeyPressDown?.invoke("japanese_modify") }, fontSize = KeyboardKeyMetrics.LabelSize,
+                            shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
+                        else KanaFlickButton(japaneseKanaKeys.last(), onKanaAction, keyBackgroundColor, keyTextColor,
+                            Modifier.weight(1f).testTag("kana-punctuation"), onPress = { onKeyPressDown?.invoke("symbol") },
+                            shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
+                    }
+                    val rightBottomKey: @Composable RowScope.() -> Unit = {
+                        if (numberMode) KeyButton(if (swapStarHash) "*" else "#", { onKeyPress(if (swapStarHash) "*" else "#") }, keyBackgroundColor, keyTextColor,
+                            Modifier.weight(1f).testTag("kana-language"), onPress = { onKeyPressDown?.invoke(if (swapStarHash) "*" else "#") },
+                            shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
+                        else LanguageKeyButton(icon = rememberVectorPainter(Icons.Default.Language), onClick = { onKeyPress("ime_switch") },
+                            backgroundColor = specialKeyBackgroundColor, iconColor = specialKeyTextColor,
+                            modifier = Modifier.weight(1f).testTag("kana-language"),
+                            onPress = { onKeyPressDown?.invoke("ime_switch") }, shadowEnabled = shadowEnabled)
+                    }
+                    if (swapStarHash && !numberMode) rightBottomKey() else leftBottomKey()
                     if (numberMode) KeyButton("0", { onKeyPress("0") }, keyBackgroundColor, keyTextColor,
                         Modifier.weight(1f).testTag("kana-digit:0"), onPress = { onKeyPressDown?.invoke("0") },
                         shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
                     else KanaFlickButton(japaneseKanaKeys[9], onKanaAction, keyBackgroundColor, keyTextColor,
                         Modifier.weight(1f).testTag("kana-key:wa"), onPress = { onKeyPressDown?.invoke("wa") },
                         shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
-                    LanguageKeyButton(icon = rememberVectorPainter(Icons.Default.Language), onClick = { onKeyPress("ime_switch") },
-                        backgroundColor = specialKeyBackgroundColor, iconColor = specialKeyTextColor,
-                        modifier = Modifier.weight(1f).testTag("kana-language"),
-                        onPress = { onKeyPressDown?.invoke("ime_switch") }, shadowEnabled = shadowEnabled)
+                    if (swapStarHash && !numberMode) leftBottomKey() else rightBottomKey()
                 }
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {

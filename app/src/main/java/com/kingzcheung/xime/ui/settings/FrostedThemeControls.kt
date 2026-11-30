@@ -33,25 +33,45 @@ internal fun FrostedThemeControls(config: FrostedGlassConfig, isDark: Boolean,
     }
     Column(verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 8.dp)) {
         if (!compact) Text(if (isDark) "深色玻璃效果" else "浅色玻璃效果", style = MaterialTheme.typography.titleMedium)
-        GlassSlider("模糊强度", "${config.blurRadiusDp.roundToInt()} dp" +
-            if (blurAvailable) "" else " · 当前系统不可用", config.blurRadiusDp, 0f..40f, enabled = blurAvailable) {
-            onChange(config.copy(blurRadiusDp = it.roundToInt().toFloat()))
-        }
-        // 白色玻璃底色最少 WHITE_GLASS_PANEL_OPACITY（见 FrostedKeyColors），没拖过时写出实际值；
-        // 在浅色页拖过就按滑条显示，工具栏也跟着（lightPanelCustom）。
+        NumericSliderRow(
+            title = "模糊强度",
+            subtitle = if (blurAvailable) null else "当前系统不可用",
+            value = config.blurRadiusDp,
+            valueRange = 0f..40f,
+            step = 1f,
+            unit = "dp",
+            enabled = blurAvailable,
+            onValueChange = { onChange(config.copy(blurRadiusDp = it.roundToInt().toFloat())) },
+        )
         val whiteGlassFloor = com.kingzcheung.xime.ui.keyboard.WHITE_GLASS_PANEL_OPACITY
         val backgroundActual = effective?.backgroundOpacity
             ?: if (!isDark && !config.lightPanelCustom && config.backgroundOpacity < whiteGlassFloor) whiteGlassFloor else null
-        GlassSlider("背景不透明度", "${(config.backgroundOpacity * 100).roundToInt()}%" +
-            actualSuffix(config.backgroundOpacity, backgroundActual),
-            config.backgroundOpacity) {
-            onChange(config.copy(backgroundOpacity = (it * 100).roundToInt() / 100f,
-                lightPanelCustom = config.lightPanelCustom || !isDark))
-        }
-        GlassSlider("按键不透明度", "${(config.keyOpacity * 100).roundToInt()}%" +
-            actualSuffix(config.keyOpacity, effective?.keyOpacity), config.keyOpacity) {
-            onChange(config.copy(keyOpacity = (it * 100).roundToInt() / 100f))
-        }
+        NumericSliderRow(
+            title = "背景不透明度",
+            subtitle = actualSuffix(config.backgroundOpacity, backgroundActual).removePrefix(" · ").ifEmpty { null },
+            value = config.backgroundOpacity,
+            valueRange = 0f..1f,
+            step = 0.05f,
+            displayScale = 100f,
+            unit = "%",
+            onValueChange = {
+                val snapped = (kotlin.math.round(it * 20f) / 20f).coerceIn(0f, 1f)
+                onChange(config.copy(backgroundOpacity = snapped, lightPanelCustom = config.lightPanelCustom || !isDark))
+            },
+        )
+        NumericSliderRow(
+            title = "按键不透明度",
+            subtitle = actualSuffix(config.keyOpacity, effective?.keyOpacity).removePrefix(" · ").ifEmpty { null },
+            value = config.keyOpacity,
+            valueRange = 0f..1f,
+            step = 0.05f,
+            displayScale = 100f,
+            unit = "%",
+            onValueChange = {
+                val snapped = (kotlin.math.round(it * 20f) / 20f).coerceIn(0f, 1f)
+                onChange(config.copy(keyOpacity = snapped))
+            },
+        )
         if (!compact) Text("浅色、深色分别保存。太透时自动加深。",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

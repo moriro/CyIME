@@ -84,19 +84,45 @@ class KeySymbolConfigCodecTest {
         assertEquals(listOf("【", "[", "「"), reparsed.entries["t"])
     }
 
-    @Test fun multiRowGridMetricsPlaceAnchorOnBottomRowAndStepIn2D() {
+    @Test fun multiRowGridMetricsKeepTopToBottomLeftToRightOrderAndStepIn2D() {
         val items = listOf(">", "í", "î", "ì", "ĭ", "ī", "ï", "ĩ", "ĳ", "į", "ı")
         val cols = KeyboardKeyMetrics.longPressGridColumns(items.size)
         assertEquals(4, cols)
-        val (ordered, anchorCol) = KeyboardKeyMetrics.longPressGridOrder(
+        val (ordered, anchorIdx) = KeyboardKeyMetrics.longPressGridOrder(
             items = items, nearFirst = listOf(">"), keyCenterX = 220f, gridLeft = 100f, cellWidth = 50f, columns = cols)
-        assertEquals(2, anchorCol)
-        assertEquals(">", ordered[anchorCol])
+        assertEquals(items, ordered)
+        assertEquals(0, anchorIdx)
 
-        // 不动停在默认项；往上一格进第二行同一列；往左一格减一列
-        assertEquals(2, KeyboardKeyMetrics.longPressGridStep(anchorCol, 0f, 0f, 50f, 44f, cols, items.size))
-        assertEquals(6, KeyboardKeyMetrics.longPressGridStep(anchorCol, 0f, -44f, 50f, 44f, cols, items.size))
-        assertEquals(5, KeyboardKeyMetrics.longPressGridStep(anchorCol, -50f, -44f, 50f, 44f, cols, items.size))
+        // 从上到下、从左到右：往下一格进第二行（+cols），往右一格加一列（+1）
+        assertEquals(0, KeyboardKeyMetrics.longPressGridStep(anchorIdx, 0f, 0f, 50f, 44f, cols, items.size))
+        assertEquals(4, KeyboardKeyMetrics.longPressGridStep(anchorIdx, 0f, 44f, 50f, 44f, cols, items.size))
+        assertEquals(5, KeyboardKeyMetrics.longPressGridStep(anchorIdx, 50f, 44f, 50f, 44f, cols, items.size))
+    }
+
+    @Test fun octaFlickDirectionFollowsNineOClockClockwiseOrder() {
+        assertEquals(com.kingzcheung.xime.ui.keyboard.OctaFlickDirection.TAP, com.kingzcheung.xime.ui.keyboard.octaFlickDirection(5f, 5f, 20f))
+        assertEquals(com.kingzcheung.xime.ui.keyboard.OctaFlickDirection.LEFT, com.kingzcheung.xime.ui.keyboard.octaFlickDirection(-40f, 0f, 20f))
+        assertEquals(com.kingzcheung.xime.ui.keyboard.OctaFlickDirection.UP_LEFT, com.kingzcheung.xime.ui.keyboard.octaFlickDirection(-30f, -30f, 20f))
+        assertEquals(com.kingzcheung.xime.ui.keyboard.OctaFlickDirection.UP, com.kingzcheung.xime.ui.keyboard.octaFlickDirection(0f, -40f, 20f))
+        assertEquals(com.kingzcheung.xime.ui.keyboard.OctaFlickDirection.UP_RIGHT, com.kingzcheung.xime.ui.keyboard.octaFlickDirection(30f, -30f, 20f))
+        assertEquals(com.kingzcheung.xime.ui.keyboard.OctaFlickDirection.RIGHT, com.kingzcheung.xime.ui.keyboard.octaFlickDirection(40f, 0f, 20f))
+        assertEquals(com.kingzcheung.xime.ui.keyboard.OctaFlickDirection.DOWN_RIGHT, com.kingzcheung.xime.ui.keyboard.octaFlickDirection(30f, 30f, 20f))
+        assertEquals(com.kingzcheung.xime.ui.keyboard.OctaFlickDirection.DOWN, com.kingzcheung.xime.ui.keyboard.octaFlickDirection(0f, 40f, 20f))
+        assertEquals(com.kingzcheung.xime.ui.keyboard.OctaFlickDirection.DOWN_LEFT, com.kingzcheung.xime.ui.keyboard.octaFlickDirection(-30f, 30f, 20f))
+    }
+
+    @Test fun allBuiltinKeySymbolPresetsParseCleanly() {
+        val ids = KeySymbolPresets.all.map { it.id }.toSet()
+        assertTrue("vertical_flick" in ids)
+        assertTrue("cross_flick" in ids)
+        assertTrue("octa_flick" in ids)
+        assertTrue("long_press_bubble" in ids)
+        for (preset in KeySymbolPresets.all) {
+            val code = preset.code ?: continue
+            val parsed = KeySymbolConfigCodec.parseSchemeCode(code)
+            assertTrue("Preset ${preset.id} had errors: ${parsed.errors}", parsed.errors.isEmpty())
+            assertTrue("Preset ${preset.id} parsed empty", parsed.entries.isNotEmpty())
+        }
     }
 
     @Test fun longPressModeOpensPopupWhenExtrasConfigured() {

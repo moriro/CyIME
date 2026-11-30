@@ -3,11 +3,15 @@ package com.kingzcheung.xime.ui.keyboard
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import com.kingzcheung.xime.ui.theme.CyMotion
@@ -174,6 +178,21 @@ private fun RotatedSwipeBubble(data: BubbleDrawData, shadow: Float, width: Int, 
     }
 }
 
+/** 现量锚点在当前窗口里的位置，绕开 Compose 在面板伸缩后缓存的旧 anchorBounds。 */
+internal fun liveAnchorWindowBounds(anchorView: android.view.View, coords: LayoutCoordinates?, fallback: IntRect): IntRect {
+    val node = coords?.takeIf { it.isAttached } ?: return fallback
+    val inRoot = node.findRootCoordinates().localBoundingBoxOf(node, clipBounds = false)
+    if (inRoot.width <= 0f && inRoot.height <= 0f) return fallback
+    val loc = IntArray(2)
+    anchorView.getLocationInWindow(loc)
+    return IntRect(
+        left = (loc[0] + inRoot.left).roundToInt(),
+        top = (loc[1] + inRoot.top).roundToInt(),
+        right = (loc[0] + inRoot.right).roundToInt(),
+        bottom = (loc[1] + inRoot.bottom).roundToInt(),
+    )
+}
+
 internal fun swipeBubbleWindowPosition(anchor: IntRect, window: IntSize, popup: IntSize,
     left: Float, top: Float, shadow: Float): IntOffset = IntOffset(
     (anchor.left + left - shadow).roundToInt().coerceIn(0, (window.width - popup.width).coerceAtLeast(0)),
@@ -200,21 +219,25 @@ internal fun SwipeBubbleOverlay(data: BubbleDrawData?, live: Boolean = true,
         return
     }
     var displacedY by remember { mutableFloatStateOf(0f) }
+    var anchorCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val currentData by rememberUpdatedState(data)
     val anchorView = LocalView.current
     val placement = remember(anchorView) { PopupWindowPlacement(anchorView) }
     // 系统摆浮窗的参照和键盘窗口差了多少（见 [PopupWindowPlacement]）；变了换一个 provider，浮窗立刻重摆。
-    val correction = PopupWindowCorrection.offsetFor(placement.origin)
+    val correction = placement.trialOffset ?: PopupWindowCorrection.offsetFor(placement.origin)
+    Spacer(Modifier.onGloballyPositioned { anchorCoords = it.parentLayoutCoordinates ?: it })
     val provider = remember(shadow, correction, data.boxLeft, data.boxTop, width, height) {
         object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize,
                 layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
                 val bubble = currentData
-                val rawY = (anchorBounds.top + bubble.boxTop - shadow).roundToInt()
-                val position = swipeBubbleWindowPosition(anchorBounds, windowSize, popupContentSize,
+                val liveAnchor = liveAnchorWindowBounds(anchorView, anchorCoords, anchorBounds)
+                val rawX = (liveAnchor.left + bubble.boxLeft - shadow).roundToInt()
+                val rawY = (liveAnchor.top + bubble.boxTop - shadow).roundToInt()
+                val position = swipeBubbleWindowPosition(liveAnchor, windowSize, popupContentSize,
                     bubble.boxLeft, bubble.boxTop, shadow)
-                placement.clamped = rawY != position.y
-                displacedY = position.y + shadow - (anchorBounds.top + bubble.boxTop)
+                placement.clamped = rawX != position.x || rawY != position.y
+                displacedY = position.y + shadow - (liveAnchor.top + bubble.boxTop)
                 return placement.place(position)
             }
         }

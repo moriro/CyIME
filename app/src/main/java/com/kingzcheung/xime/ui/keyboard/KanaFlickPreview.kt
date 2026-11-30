@@ -10,12 +10,16 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -27,6 +31,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * How long a key must be held, without moving, before its direction disc appears (user 11-03).
@@ -64,13 +71,21 @@ internal fun DirectionDiscPreview(labels: Map<KanaFlickDirection, String>, direc
     val density = LocalDensity.current
     val margin = with(density) { 6.dp.roundToPx() }
     val anchorView = LocalView.current
+    var anchorCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val placement = remember(anchorView) { PopupWindowPlacement(anchorView) }
-    val correction = PopupWindowCorrection.offsetFor(placement.origin)
+    val correction = placement.trialOffset ?: PopupWindowCorrection.offsetFor(placement.origin)
+    Spacer(Modifier.onGloballyPositioned { anchorCoords = it.parentLayoutCoordinates ?: it })
     val position = remember(margin, correction) {
         object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize,
-                layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset =
-                placement.place(directionDiscPosition(anchorBounds, windowSize, popupContentSize, margin))
+                layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+                val liveAnchor = liveAnchorWindowBounds(anchorView, anchorCoords, anchorBounds)
+                val rawX = liveAnchor.center.x - popupContentSize.width / 2
+                val rawY = liveAnchor.top - popupContentSize.height - margin
+                val pos = directionDiscPosition(liveAnchor, windowSize, popupContentSize, margin)
+                placement.clamped = rawX != pos.x || rawY != pos.y
+                return placement.place(pos)
+            }
         }
     }
     // 方向盘悬在上一排键上：只显示不接触摸，另一只手快速点上一排的键不被它吃掉。
@@ -84,7 +99,8 @@ internal fun DirectionDiscPreview(labels: Map<KanaFlickDirection, String>, direc
                     val selected = direction == item
                     // Re-aiming fades the highlight across instead of jumping (stable call count per direction).
                     val emphasis by animateFloatAsState(if (selected) 1f else 0f, tween(120), label = "disc-${item.name}")
-                    val label = labels[item]?.takeIf { it.isNotEmpty() } ?: continue
+                    val rawLabel = labels[item]?.takeIf { it.isNotEmpty() } ?: continue
+                    val label = com.kingzcheung.xime.settings.KeySymbolConfigCodec.displayLabel(rawLabel)
                     val requestedSp = when {
                         item == KanaFlickDirection.TAP -> 24f
                         selected -> 21f
@@ -99,11 +115,141 @@ internal fun DirectionDiscPreview(labels: Map<KanaFlickDirection, String>, direc
                         Text(punctuationKeyLabel(label), color = foreground.copy(alpha = .75f + .25f * emphasis),
                             fontSize = sizeSp.sp, lineHeight = (sizeSp * 1.15f).sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            maxLines = 1, softWrap = false, fontFamily = AppFonts.keyFontFamily)
+                            maxLines = 2, softWrap = true, fontFamily = AppFonts.keyFontFamily)
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * 米字（八向）拂动方向轮盘：从 9 点钟方向顺时针排布 8 个方位，中心显示原按键字符。
+ */
+@Composable
+internal fun DirectionDiscPreview8(
+    labels: Map<OctaFlickDirection, String>,
+    direction: OctaFlickDirection,
+    background: Color,
+    foreground: Color,
+    contentScale: Float = 1f,
+    tagPrefix: String = "octa",
+) {
+    val scale = contentScale.coerceIn(1f, 1.5f)
+    val density = LocalDensity.current
+    val margin = with(density) { 6.dp.roundToPx() }
+    val anchorView = LocalView.current
+    var anchorCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val placement = remember(anchorView) { PopupWindowPlacement(anchorView) }
+    val correction = placement.trialOffset ?: PopupWindowCorrection.offsetFor(placement.origin)
+    Spacer(Modifier.onGloballyPositioned { anchorCoords = it.parentLayoutCoordinates ?: it })
+    val position = remember(margin, correction) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize,
+                layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+                val liveAnchor = liveAnchorWindowBounds(anchorView, anchorCoords, anchorBounds)
+                val rawX = liveAnchor.center.x - popupContentSize.width / 2
+                val rawY = liveAnchor.top - popupContentSize.height - margin
+                val pos = directionDiscPosition(liveAnchor, windowSize, popupContentSize, margin)
+                placement.clamped = rawX != pos.x || rawY != pos.y
+                return placement.place(pos)
+            }
+        }
+    }
+    val outerDp = 136f * scale
+    val discDp = 126f * scale
+    val ringRadiusDp = 42f * scale
+    val itemDp = 28f * scale
+    Popup(popupPositionProvider = position, properties = DisplayOnlyPopupProperties) {
+        VerifyPopupWindowPlacement(placement)
+        Box(
+            Modifier.size(outerDp.dp).testTag("$tagPrefix-flick-preview")
+                .semantics { stateDescription = labels[direction] ?: "无字符" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.size(discDp.dp).testTag("$tagPrefix-preview-bubble")
+                    .shadow(4.dp, CircleShape).background(background, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                for (item in OctaFlickDirection.entries) {
+                    val selected = direction == item
+                    val emphasis by animateFloatAsState(if (selected) 1f else 0f, tween(120), label = "octa-${item.name}")
+                    val rawLabel = labels[item]?.takeIf { it.isNotEmpty() } ?: continue
+                    val label = com.kingzcheung.xime.settings.KeySymbolConfigCodec.displayLabel(rawLabel)
+                    val angleDeg = when (item) {
+                        OctaFlickDirection.TAP -> null
+                        OctaFlickDirection.LEFT -> 180.0
+                        OctaFlickDirection.UP_LEFT -> 225.0
+                        OctaFlickDirection.UP -> 270.0
+                        OctaFlickDirection.UP_RIGHT -> 315.0
+                        OctaFlickDirection.RIGHT -> 0.0
+                        OctaFlickDirection.DOWN_RIGHT -> 45.0
+                        OctaFlickDirection.DOWN -> 90.0
+                        OctaFlickDirection.DOWN_LEFT -> 135.0
+                    }
+                    val offsetX = angleDeg?.let { (cos(Math.toRadians(it)) * ringRadiusDp).dp } ?: 0.dp
+                    val offsetY = angleDeg?.let { (sin(Math.toRadians(it)) * ringRadiusDp).dp } ?: 0.dp
+                    val requestedSp = when {
+                        item == OctaFlickDirection.TAP -> 20f
+                        selected -> 17f
+                        else -> 14f
+                    } * scale / density.fontScale.coerceAtLeast(1f)
+                    val sizeSp = KeyboardKeyMetrics.labelSizeSp(label, requestedSp,
+                        itemDp, itemDp, density.fontScale, scaleOverride = 1f)
+                    Box(
+                        Modifier
+                            .offset(x = offsetX, y = offsetY)
+                            .size(itemDp.dp)
+                            .testTag("$tagPrefix-preview-choice:${item.name}")
+                            .semantics { this.selected = selected }
+                            .background(foreground.copy(alpha = .22f * emphasis), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            punctuationKeyLabel(label),
+                            color = foreground.copy(alpha = .75f + .25f * emphasis),
+                            fontSize = sizeSp.sp,
+                            lineHeight = (sizeSp * 1.1f).sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 2,
+                            softWrap = true,
+                            fontFamily = AppFonts.keyFontFamily,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 米字拂动键面扇区高亮（按 8 个 45° 扇区高亮当前选向）。 */
+@Composable
+internal fun OctaDirectionIndicator(direction: OctaFlickDirection, color: Color) {
+    if (direction != OctaFlickDirection.TAP) Canvas(Modifier.fillMaxSize().testTag("octa-direction:${direction.name}")) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val radius = kotlin.math.hypot(cx.toDouble(), cy.toDouble()).toFloat()
+        val centerDeg = when (direction) {
+            OctaFlickDirection.LEFT -> 180f
+            OctaFlickDirection.UP_LEFT -> 225f
+            OctaFlickDirection.UP -> 270f
+            OctaFlickDirection.UP_RIGHT -> 315f
+            OctaFlickDirection.RIGHT -> 0f
+            OctaFlickDirection.DOWN_RIGHT -> 45f
+            OctaFlickDirection.DOWN -> 90f
+            OctaFlickDirection.DOWN_LEFT -> 135f
+            OctaFlickDirection.TAP -> return@Canvas
+        }
+        val path = Path().apply {
+            moveTo(cx, cy)
+            val a1 = Math.toRadians((centerDeg - 22.5f).toDouble())
+            val a2 = Math.toRadians((centerDeg + 22.5f).toDouble())
+            lineTo(cx + (cos(a1) * radius).toFloat(), cy + (sin(a1) * radius).toFloat())
+            lineTo(cx + (cos(a2) * radius).toFloat(), cy + (sin(a2) * radius).toFloat())
+            close()
+        }
+        drawPath(path, color.copy(alpha = color.alpha * .75f))
     }
 }
 

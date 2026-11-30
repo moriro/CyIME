@@ -37,12 +37,17 @@ internal object KeyboardKeyMetrics {
     }
 
     /**
-     * 文字长按菜单一格的宽：贴着最宽的那一项（单个字母约 34dp），不再按键宽撑开（11-24 他：长按 H 气泡中间一大块空）。
-     * [dpPx] 是 1dp 的像素数。画气泡和手指选格都用它。
+     * 文字长按菜单一格的宽：按显示文案（含动作名如「撤回清空」）计算；
+     * 长文案最多按两行折行排布，单格宽度适度封顶避免把单行撑爆或互相重叠。
      */
     fun longPressTextCellWidthPx(items: List<String>, dpPx: Float): Float {
-        val units = items.maxOfOrNull { s -> s.sumOf { if (it.code < 0x2E80) 1.0 else 1.6 } }?.toFloat() ?: 1f
-        return maxOf(34f * dpPx, units * 11f * dpPx + 14f * dpPx)
+        val units = items.maxOfOrNull { raw ->
+            val s = com.kingzcheung.xime.settings.KeySymbolConfigCodec.displayLabel(raw)
+            val total = s.sumOf { if (it.code < 0x2E80) 1.0 else 1.6 }
+            // 超过 2 个全宽字（约 3.2 units）会折成两行显示，按半行宽度计入格宽。
+            if (total > 3.2) total * 0.58 else total
+        }?.toFloat() ?: 1f
+        return maxOf(34f * dpPx, (units * 11f + 14f) * dpPx).coerceAtMost(64f * dpPx)
     }
 
     /**
@@ -84,8 +89,8 @@ internal object KeyboardKeyMetrics {
     }
 
     /**
-     * 多行长按菜单排布（下标 0 在最底行最左，逐行向上）：
-     * 默认项放在最底行正对按键的那一列，其余项依次填满各格。
+     * 多行长按菜单排布（严格从上到下、从左到右：下标 0 在最顶行最左）：
+     * 保持输入项的原有顺序，默认高亮锚定在最接近按键的那一项。
      */
     fun longPressGridOrder(
         items: List<String>,
@@ -96,24 +101,14 @@ internal object KeyboardKeyMetrics {
         columns: Int,
     ): Pair<List<String>, Int> {
         if (items.isEmpty() || columns <= 0) return items to 0
-        val anchorItem = nearFirst.firstOrNull { it in items } ?: items.first()
-        val row0Size = minOf(columns, items.size)
-        val anchorCol = if (cellWidth > 0f) {
-            kotlin.math.floor((keyCenterX - gridLeft) / cellWidth).toInt().coerceIn(0, row0Size - 1)
-        } else 0
-        val rest = items.filterNot { it == anchorItem }
-        val ordered = ArrayList<String>(items.size)
-        var restIdx = 0
-        for (i in items.indices) {
-            if (i == anchorCol) ordered += anchorItem
-            else if (restIdx < rest.size) ordered += rest[restIdx++]
-        }
-        return ordered to anchorCol
+        val anchorItem = nearFirst.firstOrNull { it in items }
+        val anchorIdx = if (anchorItem != null) items.indexOf(anchorItem).coerceAtLeast(0) else 0
+        return items to anchorIdx
     }
 
-    /** 多行长按菜单 2D 选格：[dx] 向右为正，[dy] 向下为正（往上拖选上面行）。 */
+    /** 多行长按菜单 2D 选格（从上到下、从左到右）：[dx] 向右为正，[dy] 向下为正。 */
     fun longPressGridStep(
-        anchorCol: Int,
+        anchorIndex: Int,
         dx: Float,
         dy: Float,
         cellWidth: Float,
@@ -123,14 +118,16 @@ internal object KeyboardKeyMetrics {
     ): Int {
         if (count <= 1 || columns <= 0 || cellWidth <= 0f || rowHeight <= 0f) return 0
         val rows = (count + columns - 1) / columns
+        val anchorRow = anchorIndex / columns
+        val anchorCol = anchorIndex % columns
         val col = (anchorCol + kotlin.math.round(dx / cellWidth).toInt()).coerceIn(0, columns - 1)
-        val rowFromBottom = kotlin.math.round(-dy / rowHeight).toInt().coerceIn(0, rows - 1)
-        return (rowFromBottom * columns + col).coerceIn(0, count - 1)
+        val row = (anchorRow + kotlin.math.round(dy / rowHeight).toInt()).coerceIn(0, rows - 1)
+        return (row * columns + col).coerceIn(0, count - 1)
     }
 
     /**
      * 按弹出框各格真实中心点选离触控点 [px], [py]（按键本地坐标）最近的一项。
-     * [columns] <= 0 时按单行计算，> 0 时按自底向上的多行网格计算（与 paintSwipeBubble 一致）。
+     * [columns] <= 0 时按单行从左到右计算，> 0 时按从上到下、从左到右的多行网格计算（与 paintSwipeBubble 一致）。
      */
     fun longPressNearestIndex(
         px: Float,
@@ -156,14 +153,12 @@ internal object KeyboardKeyMetrics {
             }
             return best
         }
-        val rows = (count + columns - 1) / columns
         val effectiveRowH = rowHeight.coerceAtLeast(1f)
         var best = 0
         var bestDistSq = Float.POSITIVE_INFINITY
         for (i in 0 until count) {
-            val rFromBottom = i / columns
+            val visualRow = i / columns
             val c = i % columns
-            val visualRow = rows - 1 - rFromBottom
             val cx = left + (c + 0.5f) * cellWidth
             val cy = top + (visualRow + 0.5f) * effectiveRowH
             val dx = px - cx
@@ -200,19 +195,14 @@ internal object KeyboardKeyMetrics {
     }
 
     /**
-     * 文字长按菜单从左到右怎么排、默认项在第几格。
-     * [nearFirst] 是离手指从近到远的顺序（第一项是默认项）。键在键盘左半边时其余项往右排，右半边往左排：
-     * 都往键盘中间那侧展开，边上的键不用往屏幕外挪（11-24 他：右边缘 P 选不到另一个）。
-     * [fixedOrder] 时原样排、默认项是 [nearFirst] 的第一项所在格（九键「J K L 5 j k l」照参照图数字居中）。
+     * 文字长按菜单从左到右排布，保持输入顺序不变（严格从左到右）；默认项取 [nearFirst] 的第一项所在格。
      */
     fun longPressMenuOrder(items: List<String>, nearFirst: List<String>, fixedOrder: Boolean,
         keyCenterX: Float, keyboardWidth: Float?): Pair<List<String>, Int> {
         if (items.isEmpty()) return items to 0
-        val lead = nearFirst.filter { it in items }.distinct()
-        if (fixedOrder) return items to (lead.firstOrNull()?.let { items.indexOf(it) } ?: 0).coerceAtLeast(0)
-        val outward = lead + items.filter { it !in lead }
-        val rightHalf = keyboardWidth != null && keyCenterX > keyboardWidth / 2f + 0.5f
-        return if (rightHalf) outward.reversed() to outward.size - 1 else outward to 0
+        val lead = nearFirst.firstOrNull { it in items }
+        val anchor = if (lead != null) items.indexOf(lead).coerceAtLeast(0) else 0
+        return items to anchor
     }
 
     /** 手指在 [x]（和 [cells] 同一坐标）时落在第几格。 */

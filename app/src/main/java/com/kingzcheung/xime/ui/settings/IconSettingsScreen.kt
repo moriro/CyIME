@@ -34,7 +34,7 @@ internal fun changeAppearance(context: Context, onChanged: () -> Unit, change: (
 internal fun IconSettingsContent(onBack: () -> Unit, onChanged: () -> Unit) {
     val context = LocalContext.current
     Scaffold(containerColor = MaterialTheme.colorScheme.surface, topBar = {
-        TopAppBar(title = { Text("图标设置") }, navigationIcon = {
+        TopAppBar(title = { Text("应用图标") }, navigationIcon = {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
         }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface))
     }) { padding ->

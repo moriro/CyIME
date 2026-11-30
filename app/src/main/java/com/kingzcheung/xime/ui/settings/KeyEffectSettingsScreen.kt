@@ -52,7 +52,7 @@ fun KeyEffectSettingsContent(
     val viewModel: KeyEffectSettingsViewModel = viewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    KeyboardSettingsScaffold("按键效果", onBack, preview = true) { modifier ->
+    KeyboardSettingsScaffold("效果与偏好", onBack, preview = true) { modifier ->
         val listState = rememberSettingsSearchListState()
         LazyColumn(
             state = listState,
@@ -100,33 +100,15 @@ fun KeyEffectSettingsContent(
                             thickness = 0.5.dp,
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                         )
-                        Column(
-                            modifier = Modifier.settingsSearchAnchor("音量大小").padding(16.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "音量大小",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "${uiState.soundVolume}%",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Slider(
-                                value = uiState.soundVolume.toFloat(),
-                                onValueChange = { viewModel.setSoundVolume(it.toInt()) },
-                                valueRange = 0f..100f,
-                                steps = 19
-                            )
-                        }
+                        NumericSliderRow(
+                            title = "音量大小",
+                            value = uiState.soundVolume.toFloat(),
+                            valueRange = 0f..100f,
+                            step = 5f,
+                            unit = "%",
+                            onValueChange = { viewModel.setSoundVolume(it.toInt()) },
+                            modifier = Modifier.settingsSearchAnchor("音量大小").padding(16.dp),
+                        )
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 16.dp),
                             thickness = 0.5.dp,
@@ -213,62 +195,32 @@ fun KeyEffectSettingsContent(
                             thickness = 0.5.dp,
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                         )
-                        Column(modifier = Modifier.settingsSearchAnchor("按键振动时长").padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "按键振动时长",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (uiState.pressDuration == 0) "系统默认" else "${uiState.pressDuration} ms",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Slider(
-                                value = uiState.pressDuration.toFloat(),
-                                onValueChange = { viewModel.setPressDuration(it.toInt()) },
-                                valueRange = 0f..100f,
-                                steps = 19
-                            )
-                        }
+                        NumericSliderRow(
+                            title = "按键振动时长",
+                            subtitle = if (uiState.pressDuration == 0) "当前：系统默认（0 = 系统默认）" else "间隔 10ms，0 为系统默认",
+                            value = uiState.pressDuration.toFloat(),
+                            valueRange = 0f..100f,
+                            step = 10f,
+                            unit = "ms",
+                            onValueChange = { viewModel.setPressDuration(it.toInt()) },
+                            modifier = Modifier.settingsSearchAnchor("按键振动时长").padding(16.dp),
+                        )
 
                         HorizontalDivider(
                             modifier = Modifier.padding(start = 16.dp),
                             thickness = 0.5.dp,
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                         )
-                        Column(modifier = Modifier.settingsSearchAnchor("长按振动时长").padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "长按振动时长",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (uiState.longPressDuration == 0) "系统默认" else "${uiState.longPressDuration} ms",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Slider(
-                                value = uiState.longPressDuration.toFloat(),
-                                onValueChange = { viewModel.setLongPressDuration(it.toInt()) },
-                                valueRange = 0f..100f,
-                                steps = 19
-                            )
-                        }
+                        NumericSliderRow(
+                            title = "长按振动时长",
+                            subtitle = if (uiState.longPressDuration == 0) "当前：系统默认（0 = 系统默认）" else "间隔 10ms，0 为系统默认",
+                            value = uiState.longPressDuration.toFloat(),
+                            valueRange = 0f..100f,
+                            step = 10f,
+                            unit = "ms",
+                            onValueChange = { viewModel.setLongPressDuration(it.toInt()) },
+                            modifier = Modifier.settingsSearchAnchor("长按振动时长").padding(16.dp),
+                        )
                         }
 
                         if (uiState.hasAmplitudeControl || uiState.hapticPrimitives) {
@@ -277,62 +229,30 @@ fun KeyEffectSettingsContent(
                                 thickness = 0.5.dp,
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                             )
-                            Column(modifier = Modifier.settingsSearchAnchor("按键振动振幅").padding(16.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "按键振动振幅",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = if (uiState.pressAmplitude == 0) "系统默认" else "${uiState.pressAmplitude}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Slider(
-                                    value = uiState.pressAmplitude.toFloat(),
-                                    onValueChange = { viewModel.setPressAmplitude(it.toInt()) },
-                                    valueRange = 0f..255f,
-                                    steps = 50
-                                )
-                            }
+                            NumericSliderRow(
+                                title = "按键振动振幅",
+                                subtitle = if (uiState.pressAmplitude == 0) "当前：系统默认（0 = 默认）" else "范围 0~255",
+                                value = uiState.pressAmplitude.toFloat(),
+                                valueRange = 0f..255f,
+                                step = 5f,
+                                onValueChange = { viewModel.setPressAmplitude(it.toInt()) },
+                                modifier = Modifier.settingsSearchAnchor("按键振动振幅").padding(16.dp),
+                            )
 
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 16.dp),
                                 thickness = 0.5.dp,
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                             )
-                            Column(modifier = Modifier.settingsSearchAnchor("长按振动振幅").padding(16.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "长按振动振幅",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = if (uiState.longPressAmplitude == 0) "系统默认" else "${uiState.longPressAmplitude}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Slider(
-                                    value = uiState.longPressAmplitude.toFloat(),
-                                    onValueChange = { viewModel.setLongPressAmplitude(it.toInt()) },
-                                    valueRange = 0f..255f,
-                                    steps = 50
-                                )
-                            }
+                            NumericSliderRow(
+                                title = "长按振动振幅",
+                                subtitle = if (uiState.longPressAmplitude == 0) "当前：系统默认（0 = 默认）" else "范围 0~255",
+                                value = uiState.longPressAmplitude.toFloat(),
+                                valueRange = 0f..255f,
+                                step = 5f,
+                                onValueChange = { viewModel.setLongPressAmplitude(it.toInt()) },
+                                modifier = Modifier.settingsSearchAnchor("长按振动振幅").padding(16.dp),
+                            )
                         }
 
                         Text(
@@ -397,41 +317,41 @@ private fun KeySensitivityAndTimingSection() {
                 })
             }
             HorizontalDivider()
-            Column(Modifier.settingsSearchAnchor("长按触发时间", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("长按触发时间：${symbolLongPressLabel(settings.symbolLongPressSeconds)} 秒", style = MaterialTheme.typography.titleSmall)
-                Text("所有键盘共用", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(
-                    value = settings.symbolLongPressSeconds,
-                    onValueChange = { settings = settings.copy(symbolLongPressSeconds = normalizeSymbolLongPressSeconds(it)) },
-                    onValueChangeFinished = { settings.save(context) },
-                    valueRange = 0.1f..1f,
-                    steps = 17,
-                )
-            }
+            NumericSliderRow(
+                title = "长按触发时间",
+                subtitle = "所有键盘共用（起始 50ms，间隔 10ms）",
+                value = settings.symbolLongPressSeconds * 1000f,
+                valueRange = 50f..1000f,
+                step = 10f,
+                unit = "ms",
+                onValueChange = { settings = settings.copy(symbolLongPressSeconds = normalizeSymbolLongPressSeconds(it / 1000f)) },
+                onValueChangeFinished = { settings.save(context) },
+                modifier = Modifier.settingsSearchAnchor("长按触发时间", bleed = 16.dp, bleedVertical = 6.dp),
+            )
             HorizontalDivider()
-            Column(Modifier.settingsSearchAnchor("上下滑输入符号的距离", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("拂动输入符号的距离：${settings.symbolSwipeDp.toInt()} dp", style = MaterialTheme.typography.titleSmall)
-                Text("越大越不容易误触", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(
-                    value = settings.symbolSwipeDp,
-                    onValueChange = { settings = settings.copy(symbolSwipeDp = normalizeSymbolSwipeDistance(it)) },
-                    onValueChangeFinished = { settings.save(context) },
-                    valueRange = 30f..90f,
-                    steps = 14,
-                )
-            }
+            NumericSliderRow(
+                title = "拂动输入符号的距离",
+                subtitle = "越大越不容易误触",
+                value = settings.symbolSwipeDp,
+                valueRange = 30f..90f,
+                step = 4f,
+                unit = "dp",
+                onValueChange = { settings = settings.copy(symbolSwipeDp = normalizeSymbolSwipeDistance(it)) },
+                onValueChangeFinished = { settings.save(context) },
+                modifier = Modifier.settingsSearchAnchor("上下滑输入符号的距离", bleed = 16.dp, bleedVertical = 6.dp),
+            )
             HorizontalDivider()
-            Column(Modifier.settingsSearchAnchor("滑动触发距离", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("十字 / 多向拂动触发距离：${settings.fourteenLetterSwipeDp.toInt()} dp", style = MaterialTheme.typography.titleSmall)
-                Text("14 键、九键拂动、日语假名与十字拂动共用，越大越不易误触", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(
-                    value = settings.fourteenLetterSwipeDp,
-                    onValueChange = { settings = settings.copy(fourteenLetterSwipeDp = normalizeLetterSwipeDistance(it)) },
-                    onValueChangeFinished = { settings.save(context) },
-                    valueRange = 12f..72f,
-                    steps = 29,
-                )
-            }
+            NumericSliderRow(
+                title = "十字 / 米字拂动触发距离",
+                subtitle = "14 键、九键拂动、日语假名与多向拂动共用，越大越不易误触",
+                value = settings.fourteenLetterSwipeDp,
+                valueRange = 12f..72f,
+                step = 2f,
+                unit = "dp",
+                onValueChange = { settings = settings.copy(fourteenLetterSwipeDp = normalizeLetterSwipeDistance(it)) },
+                onValueChangeFinished = { settings.save(context) },
+                modifier = Modifier.settingsSearchAnchor("滑动触发距离", bleed = 16.dp, bleedVertical = 6.dp),
+            )
             HorizontalDivider()
             Column(Modifier.settingsSearchAnchor("长按删除速度", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("长按删除速度：${settings.deleteRepeatSpeed.label}", style = MaterialTheme.typography.titleSmall)
@@ -449,104 +369,107 @@ private fun KeySensitivityAndTimingSection() {
                 )
             }
             HorizontalDivider()
-            Column(Modifier.settingsSearchAnchor("清空滑动距离", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val percent = normalizeClearSwipePercent(settings.clearSwipePercent).toInt()
-                Text("清空滑动距离：${if (percent == 100) "标准" else "$percent%"}", style = MaterialTheme.typography.titleSmall)
-                Text("删除键滑动清空要滑多远", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(
-                    value = percent.toFloat(),
-                    onValueChange = { settings = settings.copy(clearSwipePercent = normalizeClearSwipePercent(it)) },
-                    onValueChangeFinished = { settings.save(context) },
-                    valueRange = 70f..120f,
-                    steps = 4,
-                )
-            }
+            NumericSliderRow(
+                title = "清空滑动距离",
+                subtitle = "删除键滑动清空要滑多远（100% 为标准）",
+                value = normalizeClearSwipePercent(settings.clearSwipePercent),
+                valueRange = 70f..120f,
+                step = 10f,
+                unit = "%",
+                onValueChange = { settings = settings.copy(clearSwipePercent = normalizeClearSwipePercent(it)) },
+                onValueChangeFinished = { settings.save(context) },
+                modifier = Modifier.settingsSearchAnchor("清空滑动距离", bleed = 16.dp, bleedVertical = 6.dp),
+            )
             HorizontalDivider()
-            Column(Modifier.settingsSearchAnchor("长按空格多久开始", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("长按空格触发时长：${"%.1f".format(settings.cursorHoldSeconds)} 秒", style = MaterialTheme.typography.titleSmall)
-                Slider(
-                    value = settings.cursorHoldSeconds,
-                    onValueChange = { settings = settings.copy(cursorHoldSeconds = normalizeCursorHoldSeconds(it)) },
-                    onValueChangeFinished = { settings.save(context) },
-                    valueRange = 0.1f..1f,
-                    steps = 8,
-                )
-            }
+            NumericSliderRow(
+                title = "长按空格触发时长",
+                subtitle = "起始 50ms，间隔 10ms",
+                value = settings.cursorHoldSeconds * 1000f,
+                valueRange = 50f..1000f,
+                step = 10f,
+                unit = "ms",
+                onValueChange = { settings = settings.copy(cursorHoldSeconds = normalizeCursorHoldSeconds(it / 1000f)) },
+                onValueChangeFinished = { settings.save(context) },
+                modifier = Modifier.settingsSearchAnchor("长按空格多久开始", bleed = 16.dp, bleedVertical = 6.dp),
+            )
             HorizontalDivider()
-            Column(Modifier.settingsSearchAnchor("从中间滑到边缘走几行", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("从中间滑到边缘走：${"%.2f".format(settings.cursorSwipeLines).trimEnd('0').trimEnd('.')} 行", style = MaterialTheme.typography.titleSmall)
-                Text("按输入框宽度算", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(
-                    value = settings.cursorSwipeLines,
-                    onValueChange = { settings = settings.copy(cursorSwipeLines = normalizeCursorSwipeLines(it)) },
-                    onValueChangeFinished = { settings.save(context) },
-                    valueRange = 0.5f..3f,
-                    steps = 9,
-                )
-            }
+            NumericSliderRow(
+                title = "从中间滑到边缘走几行",
+                subtitle = "按输入框宽度算",
+                value = settings.cursorSwipeLines,
+                valueRange = 0.5f..3f,
+                step = 0.25f,
+                decimals = 2,
+                unit = "行",
+                onValueChange = { settings = settings.copy(cursorSwipeLines = normalizeCursorSwipeLines(it)) },
+                onValueChangeFinished = { settings.save(context) },
+                modifier = Modifier.settingsSearchAnchor("从中间滑到边缘走几行", bleed = 16.dp, bleedVertical = 6.dp),
+            )
             HorizontalDivider()
-            Column(Modifier.settingsSearchAnchor("光标每移动一字所需距离", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("光标移动一字的距离：${settings.cursorStepDp.toInt()} 档(约 ${"%.1f".format(cursorDistanceMillimeters(settings.cursorStepDp))} 毫米)", style = MaterialTheme.typography.titleSmall)
-                Text("越小越灵敏", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(
-                    value = settings.cursorStepDp,
-                    onValueChange = { settings = settings.copy(cursorStepDp = it) },
-                    onValueChangeFinished = { settings.save(context) },
-                    valueRange = 6f..24f,
-                    steps = 17,
-                )
-            }
+            NumericSliderRow(
+                title = "光标移动一字的距离",
+                subtitle = "越小越灵敏（约 ${"%.1f".format(cursorDistanceMillimeters(settings.cursorStepDp))} 毫米）",
+                value = settings.cursorStepDp,
+                valueRange = 6f..24f,
+                step = 1f,
+                unit = "档",
+                onValueChange = { settings = settings.copy(cursorStepDp = it) },
+                onValueChangeFinished = { settings.save(context) },
+                modifier = Modifier.settingsSearchAnchor("光标每移动一字所需距离", bleed = 16.dp, bleedVertical = 6.dp),
+            )
             HorizontalDivider()
-            Column(Modifier.settingsSearchAnchor("长按语言键弹出列表", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("长按语言键时长：${"%.2f".format(settings.languageMenuHoldSeconds)} 秒", style = MaterialTheme.typography.titleSmall)
-                Slider(
-                    value = settings.languageMenuHoldSeconds,
-                    onValueChange = { settings = settings.copy(languageMenuHoldSeconds = normalizeLanguageMenuHoldSeconds(it)) },
-                    onValueChangeFinished = { settings.save(context) },
-                    valueRange = 0.05f..1f,
-                    steps = 18,
-                )
-            }
+            NumericSliderRow(
+                title = "长按语言键时长",
+                subtitle = "起始 50ms，间隔 10ms",
+                value = settings.languageMenuHoldSeconds * 1000f,
+                valueRange = 50f..1000f,
+                step = 10f,
+                unit = "ms",
+                onValueChange = { settings = settings.copy(languageMenuHoldSeconds = normalizeLanguageMenuHoldSeconds(it / 1000f)) },
+                onValueChangeFinished = { settings.save(context) },
+                modifier = Modifier.settingsSearchAnchor("长按语言键弹出列表", bleed = 16.dp, bleedVertical = 6.dp),
+            )
             HorizontalDivider()
-            Column(Modifier.settingsSearchAnchor("符号键变 Ctrl 的时长", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("符号键变 Ctrl 的时长：${"%.1f".format(settings.symbolKeyHoldSeconds)} 秒", style = MaterialTheme.typography.titleSmall)
-                Text("按住 !@# 超过这个时间变成 Ctrl", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(
-                    value = settings.symbolKeyHoldSeconds,
-                    onValueChange = { settings = settings.copy(symbolKeyHoldSeconds = normalizeSymbolKeyHoldSeconds(it)) },
-                    onValueChangeFinished = { settings.save(context) },
-                    valueRange = 0.1f..2f,
-                    steps = 18,
-                )
-            }
+            NumericSliderRow(
+                title = "符号键变 Ctrl 的时长",
+                subtitle = "按住 !@# 超过这个时间变成 Ctrl（起始 50ms，间隔 10ms）",
+                value = settings.symbolKeyHoldSeconds * 1000f,
+                valueRange = 50f..2000f,
+                step = 10f,
+                unit = "ms",
+                onValueChange = { settings = settings.copy(symbolKeyHoldSeconds = normalizeSymbolKeyHoldSeconds(it / 1000f)) },
+                onValueChangeFinished = { settings.save(context) },
+                modifier = Modifier.settingsSearchAnchor("符号键变 Ctrl 的时长", bleed = 16.dp, bleedVertical = 6.dp),
+            )
             HorizontalDivider()
-            Column(Modifier.settingsSearchAnchor("拖到候选选词的距离", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("拖到候选选词的距离：键盘的 ${settings.candidateDragPercent.toInt()}%", style = MaterialTheme.typography.titleSmall)
-                Slider(
-                    value = settings.candidateDragPercent,
-                    enabled = !settings.t9MergeZeroIntoEnter,
-                    valueRange = 20f..80f,
-                    steps = 5,
-                    onValueChange = { settings = settings.copy(candidateDragPercent = normalizeCandidateDragPercent(it)) },
-                    onValueChangeFinished = { settings.save(context) },
-                )
-            }
+            NumericSliderRow(
+                title = "拖到候选选词的距离",
+                subtitle = "占键盘高度百分比",
+                value = settings.candidateDragPercent,
+                valueRange = 20f..80f,
+                step = 10f,
+                unit = "%",
+                enabled = !settings.t9MergeZeroIntoEnter,
+                onValueChange = { settings = settings.copy(candidateDragPercent = normalizeCandidateDragPercent(it)) },
+                onValueChangeFinished = { settings.save(context) },
+                modifier = Modifier.settingsSearchAnchor("拖到候选选词的距离", bleed = 16.dp, bleedVertical = 6.dp),
+            )
             HorizontalDivider()
-            Column(Modifier.settingsSearchAnchor("左右滑展开距离", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("候选栏左右滑展开距离：${candidatePullDp.toInt()} dp", style = MaterialTheme.typography.titleSmall)
-                Text("越小越灵敏，默认 28 dp", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(
-                    value = candidatePullDp,
-                    onValueChange = {
-                        candidatePullDp = com.kingzcheung.xime.settings.SettingsPreferences.normalizeCandidatePullThresholdDp(it)
-                    },
-                    onValueChangeFinished = {
-                        com.kingzcheung.xime.settings.SettingsPreferences.setCandidatePullThresholdDp(context, candidatePullDp)
-                    },
-                    valueRange = 16f..64f,
-                    steps = 11,
-                )
-            }
+            NumericSliderRow(
+                title = "候选栏左右滑展开距离",
+                subtitle = "越小越灵敏，默认 28 dp",
+                value = candidatePullDp,
+                valueRange = 16f..64f,
+                step = 4f,
+                unit = "dp",
+                onValueChange = {
+                    candidatePullDp = com.kingzcheung.xime.settings.SettingsPreferences.normalizeCandidatePullThresholdDp(it)
+                },
+                onValueChangeFinished = {
+                    com.kingzcheung.xime.settings.SettingsPreferences.setCandidatePullThresholdDp(context, candidatePullDp)
+                },
+                modifier = Modifier.settingsSearchAnchor("左右滑展开距离", bleed = 16.dp, bleedVertical = 6.dp),
+            )
         }
     })
 }
@@ -680,14 +603,26 @@ private fun KeyGapLightDetailSettings(
 @Composable
 private fun KeyGapLightSlider(title: String, valueText: String, value: Float, range: ClosedFloatingPointRange<Float>,
     steps: Int, onChange: (Float) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Spacer(Modifier.width(8.dp))
-            Text(valueText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-        }
-        Slider(value = value, onValueChange = onChange, valueRange = range, steps = steps)
+    val isPercent = valueText.endsWith("%")
+    val unit = when {
+        isPercent -> "%"
+        valueText.endsWith("倍") -> "倍"
+        valueText.endsWith("个键") -> "个键"
+        valueText.endsWith("道") -> "道"
+        else -> ""
     }
+    val step = if (steps > 0) (range.endInclusive - range.start) / (steps + 1) else 0f
+    NumericSliderRow(
+        title = title,
+        value = value,
+        valueRange = range,
+        step = step,
+        decimals = if (isPercent || unit == "道") 0 else 2,
+        displayScale = if (isPercent) 100f else 1f,
+        unit = unit,
+        onValueChange = onChange,
+        modifier = Modifier.padding(top = 8.dp),
+    )
 }
 
 /** 整行开关：标题、一行说明、这一种的性能开销、右侧 Switch。 */

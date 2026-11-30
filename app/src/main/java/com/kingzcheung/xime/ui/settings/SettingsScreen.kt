@@ -234,7 +234,10 @@ fun SettingsScreen(
         composable(SettingsRoutes.Theme) {
             ThemeSettingsContent(
                 onBack = { navController.popBackStack() },
-                onThemeChanged = onThemeChanged
+                onThemeChanged = onThemeChanged,
+                onOpenCandidateStyle = { navController.navigate("${SettingsRoutes.LayoutDisplay}?page=candidates") },
+                onOpenResize = { navController.navigate(SettingsRoutes.KeyboardResize) },
+                onOpenToolbarArrange = { navController.navigate(SettingsRoutes.ToolbarArrange) },
             )
         }
         composable(SettingsRoutes.Plugins) {

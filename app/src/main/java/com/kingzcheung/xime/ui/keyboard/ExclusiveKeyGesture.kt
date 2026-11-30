@@ -14,6 +14,30 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+/** 米字（八向）拂动方向：从 9 点钟方向顺时针排列（左→左上→上→右上→右→右下→下→左下）。 */
+internal enum class OctaFlickDirection {
+    TAP, LEFT, UP_LEFT, UP, UP_RIGHT, RIGHT, DOWN_RIGHT, DOWN, DOWN_LEFT
+}
+
+internal fun octaFlickDirection(dx: Float, dy: Float, threshold: Float): OctaFlickDirection {
+    if (kotlin.math.hypot(dx.toDouble(), dy.toDouble()) < threshold) return OctaFlickDirection.TAP
+    // atan2 返回 (-180°, 180°]，0°=右，-90°=上，±180°=左，+90°=下。
+    val deg = Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble()))
+    // 将 9 点钟方向（180°）平移为 0°，顺时针 0°..360° 按每 45° 划分 8 个扇区。
+    val cwFromLeft = ((deg + 180.0) % 360.0 + 360.0) % 360.0
+    val sector = (((cwFromLeft + 22.5) % 360.0) / 45.0).toInt().coerceIn(0, 7)
+    return when (sector) {
+        0 -> OctaFlickDirection.LEFT
+        1 -> OctaFlickDirection.UP_LEFT
+        2 -> OctaFlickDirection.UP
+        3 -> OctaFlickDirection.UP_RIGHT
+        4 -> OctaFlickDirection.RIGHT
+        5 -> OctaFlickDirection.DOWN_RIGHT
+        6 -> OctaFlickDirection.DOWN
+        else -> OctaFlickDirection.DOWN_LEFT
+    }
+}
+
 /** 一次按下只触发一个输入分支；长按动作到时执行，滑动与菜单松手确认。 */
 internal data class KeyGestureActions(
     val text: String,
@@ -78,6 +102,9 @@ internal data class KeyGestureActions(
      * enters nothing.
      */
     val freeDirection: Boolean = false,
+    /** 米字（八向）拂动各方向对应的显示文案与触发回调；非空时按 8 扇区自由选向、松手确认。 */
+    val octaChoices: Map<OctaFlickDirection, Pair<String, () -> Unit>> = emptyMap(),
+    val onOctaDirectionChange: ((OctaFlickDirection) -> Unit)? = null,
     /**
      * 滑到哪个键按哪个键（用户 11-14）：手指滑出这个键以后，每次移动把位置（这个键里的坐标）交给它，
      * 松手调 [slideRelease] 按手指下的键。null 时照旧：滑出键外松手不出字。
@@ -283,10 +310,21 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                 }
                 // Back at the key's own centre also means the centre choice, for presses that began
                 // off-centre; a fixed tolerance, so wide tablet keys still flick sideways.
-                val atKeyCentre = actions.freeDirection && moved &&
+                val atKeyCentre = (actions.freeDirection || actions.octaChoices.isNotEmpty()) && moved &&
                     abs(change.position.x - size.width / 2f) <= slop && abs(change.position.y - size.height / 2f) <= slop
+                val octaDir = if (!reserveDragForGlide && actions.octaChoices.isNotEmpty() && !longPressed) {
+                    if (atKeyCentre) OctaFlickDirection.TAP else octaFlickDirection(dx, dy, swipeThreshold)
+                } else OctaFlickDirection.TAP
+                if (actions.octaChoices.isNotEmpty()) {
+                    actions.onOctaDirectionChange?.invoke(octaDir)
+                    if (octaDir != OctaFlickDirection.TAP) flickClaimed = true
+                }
                 if (reserveDragForGlide) {
                     // 留给滑行的拖动不认方向：不上下滑、不拂动，只等滑行接管或抬手。
+                } else if (actions.octaChoices.isNotEmpty()) {
+                    if (!longPressed && kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > slop && !atKeyCentre) {
+                        flickClaimed = true
+                    }
                 } else if (actions.freeDirection) {
                     if (!longPressed) verticalDrag = when {
                         maxOf(abs(dx), abs(dy)) <= slop || atKeyCentre -> null
@@ -309,8 +347,9 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                 val blockedUp = verticalDrag == true && actions.blockUpSwipe && dy < -swipeThreshold
                 val blockedDown = verticalDrag == true && actions.blockDownSwipe && dy > swipeThreshold
                 // Free flicks are decided where the finger lifts, so leaving the centre is not sticky.
-                val outsideCentre = !reserveDragForGlide && actions.freeDirection && !atKeyCentre && maxOf(abs(dx), abs(dy)) > swipeThreshold
-                crossedSwipeThreshold = if (actions.freeDirection) outsideCentre
+                val outsideCentre = !reserveDragForGlide && (actions.freeDirection || actions.octaChoices.isNotEmpty()) && !atKeyCentre &&
+                    (if (actions.octaChoices.isNotEmpty()) kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > swipeThreshold else maxOf(abs(dx), abs(dy)) > swipeThreshold)
+                crossedSwipeThreshold = if (actions.freeDirection || actions.octaChoices.isNotEmpty()) outsideCentre
                     else crossedSwipeThreshold || up || downSwipe || left || right || blockedUp || blockedDown
                 if (longPressed && items.isNotEmpty()) {
                     selectedIndex = if (menuUseNearest && menuCellWidth > 0f) {
@@ -356,6 +395,10 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                     outcome = when {
                         longPressed -> { items.getOrNull(selectedIndex)?.let { actions.onLongPressSelect?.invoke(it) }; Outcome.LONG }
                         slid -> { actions.slideRelease?.invoke(); Outcome.SLIDE }
+                        actions.octaChoices.isNotEmpty() && octaDir != OctaFlickDirection.TAP -> {
+                            actions.octaChoices[octaDir]?.second?.invoke()
+                            if (actions.octaChoices.containsKey(octaDir)) Outcome.SWIPE else Outcome.NONE_BLOCKED
+                        }
                         up -> { actions.onUp?.invoke(actions.upText.orEmpty()); Outcome.SWIPE }
                         downSwipe -> { actions.onDown?.invoke(actions.downText.orEmpty()); Outcome.SWIPE }
                         left -> { actions.onLeft?.invoke(); Outcome.SWIPE }
@@ -363,7 +406,7 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                         reserveDragForGlide && moved ->
                             if (glideDriftIsTap(down.position, change.position, size.width.toFloat(), size.height.toFloat(),
                                     viewConfiguration.touchSlop, letterGlide)) { actions.onTap(); tap } else Outcome.NONE_DRIFT
-                        !crossedSwipeThreshold && (actions.freeDirection || abs(dx) < horizontalCancelThreshold) -> { actions.onTap(); tap }
+                        !crossedSwipeThreshold && (actions.freeDirection || actions.octaChoices.isNotEmpty() || abs(dx) < horizontalCancelThreshold) -> { actions.onTap(); tap }
                         // 没出字：滑过了阈值（那个方向没有动作），或者横着拖出了取消的距离。
                         crossedSwipeThreshold -> Outcome.NONE_BLOCKED
                         else -> Outcome.NONE_FAR
@@ -389,6 +432,7 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
             longPressJob?.cancel()
             if (slid) actions.slideCancel()
             TouchStats.finish(touch, outcome, lastX - down.position.x, lastY - down.position.y, density, lastAt)
+            actions.onOctaDirectionChange?.invoke(OctaFlickDirection.TAP)
             actions.onRelease()
             actions.onPreview(SwipeState())
         }

@@ -38,3 +38,39 @@ internal val FullWidthIcon: ImageVector by lazy {
         close()
     }
 }
+
+/** 切换输入法：键盘外框与右下角地球仪结合的矢量图标。 */
+internal val GlobeKeyboardIcon: ImageVector by lazy {
+    ImageVector.Builder("GlobeKeyboard", 24.dp, 24.dp, 24f, 24f).path(
+        fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.65f,
+        strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+    ) {
+        // 键盘外框（右下角留给地球仪）
+        moveTo(11f, 17f)
+        horizontalLineTo(4f)
+        curveTo(2.9f, 17f, 2f, 16.1f, 2f, 15f)
+        verticalLineTo(6f)
+        curveTo(2f, 4.9f, 2.9f, 4f, 4f, 4f)
+        horizontalLineTo(18f)
+        curveTo(19.1f, 4f, 20f, 4.9f, 20f, 6f)
+        verticalLineTo(10.2f)
+        // 键盘内按键点阵
+        moveTo(5.5f, 7.5f); horizontalLineTo(7f)
+        moveTo(9.5f, 7.5f); horizontalLineTo(11f)
+        moveTo(13.5f, 7.5f); horizontalLineTo(15f)
+        moveTo(5.5f, 10.5f); horizontalLineTo(7f)
+        moveTo(9.5f, 10.5f); horizontalLineTo(11f)
+        moveTo(6f, 13.8f); horizontalLineTo(10.5f)
+        // 右下角地球仪外圈（圆心 17.5, 16.5，半径 4.5）
+        moveTo(17.5f, 12f)
+        arcTo(4.5f, 4.5f, 0f, isMoreThanHalf = true, isPositiveArc = false, x1 = 17.5f, y1 = 21f)
+        arcTo(4.5f, 4.5f, 0f, isMoreThanHalf = true, isPositiveArc = false, x1 = 17.5f, y1 = 12f)
+        close()
+        // 地球仪经线与纬线
+        moveTo(13.3f, 16.5f); horizontalLineTo(21.7f)
+        moveTo(17.5f, 12f)
+        curveTo(15.6f, 14f, 15.6f, 19f, 17.5f, 21f)
+        moveTo(17.5f, 12f)
+        curveTo(19.4f, 14f, 19.4f, 19f, 17.5f, 21f)
+    }.build()
+}

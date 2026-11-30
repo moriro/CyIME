@@ -861,9 +861,14 @@ private fun KeySymbolDialog(
                 if (parsed.isNotEmpty()) {
                     HorizontalDivider()
                     Text("预览", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val directionNames = listOf("左拂", "上拂", "右拂", "下拂")
+                    val octaMode = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences().octaFlickInput
+                    val directionNames = if (octaMode) {
+                        listOf("左", "左上", "上", "右上", "右", "右下", "下", "左下")
+                    } else {
+                        listOf("左拂", "上拂", "右拂", "下拂")
+                    }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val previewCount = maxOf(parsed.size, if (parsed.size > 2) 4 else parsed.size)
+                        val previewCount = maxOf(parsed.size, if (octaMode && parsed.size > 4) 8 else if (parsed.size > 2) 4 else parsed.size)
                         for (idx in 0 until previewCount) {
                             val rawSym = parsed.getOrNull(idx).orEmpty()
                             val shown = if (rawSym.isEmpty()) KeySymbolConfigCodec.NONE_TOKEN

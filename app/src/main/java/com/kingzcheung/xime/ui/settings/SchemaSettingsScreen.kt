@@ -174,21 +174,11 @@ fun SchemaSettingsContent(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { dontShowImportWarning = !dontShowImportWarning }
-                    ) {
-                        Checkbox(checked = dontShowImportWarning, onCheckedChange = { dontShowImportWarning = it })
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("不再显示", style = MaterialTheme.typography.bodySmall)
-                    }
                 }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        if (dontShowImportWarning) SettingsPreferences.setSchemaImportWarningDismissed(context, true)
                         showImportWarning = false
                         pendingImportAction()
                     }
@@ -203,12 +193,8 @@ fun SchemaSettingsContent(
     }
 
     fun requireImportWarning(action: () -> Unit) {
-        if (SettingsPreferences.isSchemaImportWarningDismissed(context)) {
-            action()
-        } else {
-            pendingImportAction = action
-            showImportWarning = true
-        }
+        pendingImportAction = action
+        showImportWarning = true
     }
     // 只在刚进来时开一次；选完文件回到这页、转屏都不再弹。
     var startImportHandled by rememberSaveable { mutableStateOf(false) }
@@ -266,7 +252,7 @@ fun SchemaSettingsContent(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("已安装的方案") },
+                title = { Text("方案列表") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
